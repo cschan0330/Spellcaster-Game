@@ -180,7 +180,7 @@ export default function Pvp() {
         view={view} onUnlock={onUnlock} onRelease={draw} />
       {!room ? <div className="modal panel">
         <h1>Private duel</h1>
-        <p>20 HP each. One round. Read your opponent’s drawing to choose a counter.</p>
+        <p>{pvpHP} HP each. One round. Read your opponent’s drawing to choose a counter.</p>
         <button disabled={!ready || busy || Boolean(connection)} onClick={() => enter("create")}>Create room</button>
         <label>Room code<input value={code} maxLength={10} onChange={event => setCode(event.target.value.toUpperCase().trim())} /></label>
         <button disabled={!ready || busy || code.length !== 10 || Boolean(connection)} onClick={() => enter("join")}>Join room</button>

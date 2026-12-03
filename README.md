@@ -64,7 +64,7 @@ From your laptop, sign in to Vercel, open the project's **Storage** tab, and dow
 
 ## Run locally
 
-Choose **PvP** on the title screen to create or join a private room. Each wizard starts at 20 HP, and one knockout ends the match. The defender sees the opponent's drawing with no spell label or counter guide. Room state uses private Vercel Blob in production or process-local storage under `npm run dev`. PvP is for friendly matches and uses browser model predictions.
+Choose **PvP** on the title screen to create or join a private room. Each wizard starts at 5 HP, and one knockout ends the match. The defender sees the opponent's drawing with no spell label or counter guide. Room state uses private Vercel Blob in production or process-local storage under `npm run dev`. PvP is for friendly matches and uses browser model predictions.
 
 ```powershell
 npm.cmd ci

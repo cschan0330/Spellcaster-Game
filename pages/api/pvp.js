@@ -15,7 +15,9 @@ const playerFor = token => ({ element: randomElement(), key: hash(token) });
 
 async function load(code) {
   if (!shared()) return rooms.get(code);
-  const result = await get(pathname(code), { access: "private", useCache: false });
+  const result = await get(pathname(code), {
+    access: "private", useCache: false, headers: { "Accept-Encoding": "identity" },
+  });
   return result && { room: await new Response(result.stream).json(), etag: result.blob.etag };
 }
 

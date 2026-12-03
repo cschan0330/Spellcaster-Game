@@ -112,15 +112,15 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
         clear();
         cursor.current = { x: event.clientX, y: event.clientY };
         if (document.pointerLockElement !== ref.current) ref.current.setPointerCapture(event.pointerId);
-        stroke.current = { id: event.pointerId, points: [{ x: 0, y: 0 }] };
+        stroke.current = { id: event.pointerId, started: performance.now(), points: [{ x: 0, y: 0 }] };
       }}
       onPointerMove={move}
       onPointerLeave={() => { cursor.current = null; }}
       onPointerUp={(event) => {
         if (stroke.current?.id !== event.pointerId) return;
-        const points = stroke.current.points;
+        const { points, started } = stroke.current;
         stroke.current = null;
-        onRelease(points);
+        onRelease(points, { input: event.pointerType, strokeMs: performance.now() - started });
       }}
       onPointerCancel={clear}
       onLostPointerCapture={() => { if (stroke.current) clear(); }}

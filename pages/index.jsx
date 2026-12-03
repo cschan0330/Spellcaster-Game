@@ -5,6 +5,7 @@ import AimCanvas from "../components/AimCanvas";
 import { createDuelAudio, playDuelTransition } from "../lib/spellcaster-audio";
 import { advance, damageCue, elements, enemyCastDelay, enemyCastDuration, enemySequence, focusAt, inputPhases, levelAt, openDuel, playerCastDuration, randomElement, rules } from "../lib/spellcaster-game";
 import { loadRecognizer, modelVersion, rasterize } from "../lib/spellcaster-recognizer";
+import { exportDevRecords, samplesPerRune, saveDevRecord, shareDevSession } from "../lib/spellcaster-dev";
 
 const DuelScene = dynamic(() => import("../components/DuelScene"), { ssr: false });
 
@@ -19,6 +20,8 @@ const runeStrip = (element) => `/assets/enemy-runes/${element}.png`;
 const sprite = (element, pose = "idle") => `/assets/wizards/${element}-${pose}.png`;
 const now = () => performance.now();
 const label = (element) => element[0].toUpperCase() + element.slice(1);
+const sampleTarget = samplesPerRune * elements.length;
+const freshCounts = () => Object.fromEntries(elements.map(element => [element, 0]));
 
 function Rune({ element, named = false }) {
   return <span className={`rune ${element}`} role={named ? undefined : "img"} aria-label={named ? undefined : label(element)}>
@@ -61,6 +64,16 @@ export default function Home() {
   const [model, setModel] = useState("loading");
   const [rows, setRows] = useState([]);
   const [notice, setNotice] = useState("");
+  const [runeNotice, setRuneNotice] = useState(null);
+  const [devProgress, setDevProgress] = useState(0);
+  const [devMessage, setDevMessage] = useState("");
+  const [cloudOptions, setCloudOptions] = useState(null);
+  const [devConsent, setDevConsent] = useState(false);
+  const [devCode, setDevCode] = useState("");
+  const [shareStatus, setShareStatus] = useState("idle");
+  const upload = useRef(null);
+  const devWrites = useRef(Promise.resolve());
+  const counts = useRef(freshCounts());
   const [fullscreen, setFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [sensitivity, setSensitivity] = useState(1);
@@ -155,20 +168,40 @@ export default function Home() {
     }
     live.current = next;
     setGame(next);
+    if (next?.dev && (previous?.id !== next.id || previous.turn !== next.turn || previous.paused !== next.paused)) {
+      const { id, turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, feedback, paused, collectionComplete } = next;
+      devWrites.current = devWrites.current.then(() => saveDevRecord({ type: "play", session: id, at: Date.now(), modelVersion, rulesVersion: rules.version,
+        turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, feedback, paused, collectionComplete,
+      })).catch(() => setDevMessage("Could not save some local game data."));
+      if (phase === "over" && next.devShare) shareCollection(id);
+    }
     playDuelTransition(audio.current, previous, next);
   }
 
   function send(type, target = live.current, payload = {}) {
     const current = live.current;
     if (!current || !target) return null;
-    const next = advance(current, { type, id: target.id, turn: target.turn, now: now(), ...payload });
+    let next = advance(current, { type, id: target.id, turn: target.turn, now: now(), ...payload });
     if (next !== current) {
+      if (type === "prediction") {
+        setRuneNotice(previous => ({ id: next.id, rune: payload.rune, key: (previous?.key ?? 0) + 1 }));
+      }
+      if (next.dev && elements.every(element => counts.current[element] >= samplesPerRune) &&
+          (["attackResult", "defenseResult"].includes(next.phase) || (type === "prediction" && !payload.rune))) {
+        next = { ...next, phase: "over", paused: false, collectionComplete: true };
+      }
       if (next.turn !== current.turn || next.paused) canvas.current?.clear();
       publish(next);
       if (next.paused || ["won", "over"].includes(next.phase)) canvas.current?.unlock();
     }
     return next;
   }
+
+  useEffect(() => {
+    if (!runeNotice) return;
+    const timer = setTimeout(() => setRuneNotice(null), 1150);
+    return () => clearTimeout(timer);
+  }, [runeNotice]);
 
   useEffect(() => {
     if (!game || ["won", "over"].includes(game.phase)) return;
@@ -201,7 +234,7 @@ export default function Home() {
   }, [game?.id, game?.phase]);
 
   useEffect(() => {
-    if (game?.phase !== "over" || saved.current.has(game.id)) return;
+    if (game?.phase !== "over" || game.dev || saved.current.has(game.id)) return;
     saved.current.add(game.id);
     const row = {
       id: game.id, name: game.name, score: game.score, wins: game.wins,
@@ -226,7 +259,7 @@ export default function Home() {
     setClock(time);
     setNotice("");
     recenter();
-    publish(openDuel(run, time, randomElement(), enemySequence(levelAt(run.score), run.player)));
+    publish(openDuel(run, time, randomElement(), run.dev ? [randomElement()] : enemySequence(levelAt(run.score), run.player)));
     canvas.current?.lock();
   }
   function recenter() {
@@ -241,13 +274,46 @@ export default function Home() {
       canvas.current?.lock();
     }
   }
-  function start() {
+  function start(dev = false) {
     if (model !== "ready" || live.current) return;
+    if (dev) {
+      counts.current = freshCounts();
+      setDevProgress(0);
+      setDevMessage("");
+      setShareStatus("idle");
+    }
     begin({
-      id: crypto.randomUUID(), turn: 0, player: randomElement(),
+      id: crypto.randomUUID(), turn: 0, player: randomElement(), dev,
+      devShare: Boolean(dev && cloudOptions?.enabled && devConsent),
       name: Array.from(name.trim()).slice(0, 20).join("") || "Apprentice",
       score: 0, wins: 0, highest: 0,
     });
+  }
+
+  useEffect(() => {
+    if (mode !== "dev" || game) return;
+    const controller = new AbortController();
+    fetch("/api/dev-collection", { signal: controller.signal })
+      .then(response => response.json())
+      .then(setCloudOptions)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [mode, game]);
+
+  async function shareCollection(id) {
+    if (upload.current) return;
+    setShareStatus("sending");
+    upload.current = id;
+    try {
+      await devWrites.current;
+      await shareDevSession(id, devCode);
+      setShareStatus("saved");
+    } catch (error) {
+      setShareStatus("failed");
+      setDevMessage(error.message || "Upload failed. The data stays in this browser.");
+    } finally {
+      upload.current = null;
+    }
   }
 
   useEffect(() => {
@@ -265,22 +331,63 @@ export default function Home() {
     window.addEventListener("keydown", startOnKey);
     return () => window.removeEventListener("keydown", startOnKey);
   }, [game, mode, model, name]);
-  async function recognize(points) {
+  function expectedRune(game) {
+    if (game.phase === "defend") return rules.counterOf[game.incoming[game.slot]];
+    return elements.reduce((least, element) => counts.current[element] < counts.current[least] ? element : least);
+  }
+
+  async function downloadDevData() {
+    try {
+      if (!await exportDevRecords()) setDevMessage("No dev data has been saved yet.");
+    } catch {
+      setDevMessage("Could not export the local dev data.");
+    }
+  }
+
+  async function recognize(points, inputDetails) {
     const turn = live.current;
     if (!turn || turn.pending || !send("release", turn)?.pending) return;
+    const intended = turn.dev ? expectedRune(turn) : null;
+    const started = now();
+    let stroke;
+    let prediction;
+    let result;
+    let outcome;
     try {
-      const stroke = rasterize(points);
+      stroke = rasterize(points);
       if (!stroke) {
-        send("prediction", turn, { message: "Draw a longer continuous stroke." });
-        return;
+        outcome = "too-short";
+        result = { message: "Draw a longer continuous stroke." };
+      } else {
+        prediction = await predict.current(stroke.pixels);
+        outcome = prediction.score >= 0.60 ? "accepted" : "low-confidence";
+        result = outcome === "accepted"
+          ? { rune: prediction.rune, drawing: stroke.drawing } : { message: "Rune unclear. Try again." };
       }
-      const { rune, score } = await predict.current(stroke.pixels);
-      const result = score >= 0.60
-        ? { rune, drawing: stroke.drawing }
-        : { message: "Rune unclear. Try again." };
-      send("prediction", turn, result);
     } catch {
-      send("prediction", turn, { message: "Recognition failed. Try the stroke again." });
+      outcome = "inference-error";
+      result = { message: "Recognition failed. Try the stroke again." };
+    }
+    if (turn.dev) {
+      try {
+        await saveDevRecord({
+          type: "drawing", session: turn.id, at: Date.now(), modelVersion, turn: turn.turn,
+          phase: turn.phase, incoming: turn.phase === "defend" ? turn.incoming[turn.slot] : null,
+          intended, labelSource: "game-prompt", points, ...inputDetails, outcome,
+          pixels: stroke ? Array.from(stroke.pixels) : null, prediction: prediction ?? null,
+          misclassified: prediction ? prediction.rune !== intended : null,
+          recognitionMs: now() - started,
+        });
+        if (prediction && live.current?.id === turn.id) {
+          counts.current[intended]++;
+          setDevProgress(elements.reduce((sum, element) => sum + Math.min(samplesPerRune, counts.current[element]), 0));
+        }
+      } catch {
+        setDevMessage("Drawing could not be saved. It did not count toward the target.");
+      }
+    }
+    try {
+      send("prediction", turn, result);
     } finally {
       if (live.current?.id === turn.id && live.current.turn === turn.turn) canvas.current?.clear();
     }
@@ -319,7 +426,7 @@ export default function Home() {
     </Head>
     <main className={expanded ? "game expanded" : "game"} ref={gameRoot}>
       <section className={game ? "arena" : "arena title-arena"} data-paused={game?.paused || undefined} aria-label="Wizard duel arena" onClick={(event) => {
-        if (!game && mode === "title" && !event.target.closest(".title-menu")) start();
+      if (!game && mode === "title" && !event.target.closest(".title-menu")) start();
       }}>
         <DuelScene element={enemy} player={game?.player} pose={pose} view={view}
           playerAction={playerAction} impact={impact} guard={guard} playerGuard={playerGuard}
@@ -331,6 +438,15 @@ export default function Home() {
         {focus && <div key={focus.guards} className="focus-combo" style={{ color: focus.color }} role="status">
           <span>Focused!</span>
           <span>{game.guardStreak} guards</span>
+        </div>}
+        {game && runeNotice?.id === game.id && <div key={`rune-notice-${runeNotice.key}`}
+          className={`focus-combo rune-notice ${runeNotice.rune ?? ""}`} role="status">
+          {runeNotice.rune ? `${label(runeNotice.rune)}!` : "What?"}
+        </div>}
+        {game?.dev && game.phase !== "over" && <div className="title-announcement dev-progress" role="status">
+          <span>Dev mode · {devProgress}/{sampleTarget}</span>
+          {inputPhases.includes(game.phase) && <span>Draw {label(expectedRune(game))}</span>}
+          {devMessage && <span>{devMessage}</span>}
         </div>}
         {game && <div className="enemy-vitals">
           <Rune element={enemy} />
@@ -365,6 +481,7 @@ export default function Home() {
             {model === "error" && <button className="primary" onClick={prepare}>Retry loading</button>}
             <button onClick={() => setMode("tutorial")}>How to play</button>
             <button onClick={() => setMode("rankings")}>Rankings</button>
+            <button onClick={() => { setDevMessage(""); setMode("dev"); }}>Developer mode</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
           </nav>
         </> : <div className="welcome panel">
@@ -373,6 +490,22 @@ export default function Home() {
               <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, draw with one finger. Match incoming spells in order, or draw a rune to attack.</p>
               <p>Release each stroke to cast it. The counter list highlights the current incoming spell. X clears your stroke and R recenters. Press Esc or select your portrait to pause.</p>
               <div className="tutorial-runes">{elements.map((element) => <Rune key={element} element={element} named />)}</div>
+            </> : mode === "dev" ? <>
+              <h1>Dev mode</h1>
+              <p>Draw the prompted rune. Collect {samplesPerRune} recorded drawings per element ({sampleTarget} total). Health resets when depleted.</p>
+              <p>Low-confidence predictions count if the drawing reached the model. Export a local copy at any time.</p>
+              {cloudOptions?.enabled ? <>
+                <label><input className="dev-consent" type="checkbox" checked={devConsent}
+                  onChange={event => setDevConsent(event.target.checked)} /> Share my drawings, model results, timing, and duel events with the project owner for model evaluation and training.</label>
+                {devConsent && cloudOptions.requiresCode && <label>Collection access code
+                  <input type="password" value={devCode} onChange={event => setDevCode(event.target.value)} />
+                </label>}
+                {devConsent && <p>The session uploads when you finish or choose Exit collection.</p>}
+              </> : <p>Collection is saved in this browser. Shared storage is unavailable.</p>}
+              {devMessage && <p role="status">{devMessage}</p>}
+              <button className="primary" onClick={() => start(true)}
+                disabled={model !== "ready" || (cloudOptions?.enabled && cloudOptions.requiresCode && devConsent && !devCode)}>Start collection</button>
+              <button onClick={downloadDevData}>Export saved data</button>
             </> : <>
               <Leaderboard rows={rows} />
               <label htmlFor="name">Display name</label>
@@ -390,11 +523,22 @@ export default function Home() {
           <div className="row actions">
             <button className="primary" onClick={resume}>Resume duel</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
-            <button onClick={finish}>End and save</button>
+            {game.dev && <button onClick={downloadDevData}>Export saved data</button>}
+            <button onClick={finish}>{game.dev ? "Exit collection" : "End and save"}</button>
           </div>
         </div>}
         {game && ["won", "over"].includes(game.phase) && <div className="modal panel">
-          <h1>{titles[game.phase]}</h1>
+          <h1>{game.dev ? game.collectionComplete ? "Collection complete" : "Collection ended" : titles[game.phase]}</h1>
+          {game.dev ? <>
+            <p>{devProgress}/{sampleTarget} drawings toward the balanced target.</p>
+            <p>{elements.map(element => `${label(element)} ${counts.current[element]}`).join(" · ")}</p>
+            {devMessage && <p role="status">{devMessage}</p>}
+            {game.devShare && <p role="status">{shareStatus === "saved" ? "Shared with the project owner." :
+              shareStatus === "sending" ? "Uploading session…" : ""}</p>}
+            {shareStatus === "failed" && <button onClick={() => shareCollection(game.id)}>Retry sharing</button>}
+            <button className="primary" onClick={downloadDevData}>Export saved data</button>
+            <button disabled={shareStatus === "sending"} onClick={() => { publish(null); setMode("dev"); }}>Back to Dev mode</button>
+          </> : <>
           <p>{game.phase === "won" ? `+${game.points} points · ` : ""}{game.score.toLocaleString()} total points · {game.wins} wins · Level {game.highest}</p>
           {game.phase === "won" ? <div className="row">
             <button className="primary" onClick={() => { if (live.current?.phase === "won") begin(live.current); }}>Next duel</button>
@@ -403,6 +547,7 @@ export default function Home() {
             {notice && <p role="status">{notice}</p>}
             <Leaderboard rows={rows} />
             <button className="primary" onClick={() => { publish(null); setMode("title"); }}>Return to title</button>
+          </>}
           </>}
         </div>}
       {game && <section className="hud" aria-label="Duel HUD">

@@ -75,15 +75,15 @@ export default async function handler(req, res) {
       if (action === "join" && seat < 0) {
         if (room.phase !== "waiting") return res.status(409).json({ error: "This room is no longer open." });
         seat = 1;
-        next = joinPvp(room, playerFor(token), now);
+        next = joinPvp(room, playerFor(token));
       } else if (seat < 0) {
         return res.status(403).json({ error: "You are not in this room." });
       } else if (action === "cast") {
-        next = castPvp(room, seat, { rune, turn, bitmap }, now);
+        next = castPvp(room, seat, { rune, turn, bitmap });
       } else if (action === "leave") {
         next = leavePvp(room, seat);
       } else {
-        next = settlePvp(room, now);
+        next = settlePvp(room);
       }
       if (next === room) return res.json({ room: visible(room), seat, now });
       next = { ...next, revision: room.revision + 1 };

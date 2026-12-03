@@ -32,10 +32,8 @@ export default function Pvp() {
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [notice, setNotice] = useState("");
-  const [time, setTime] = useState(0);
   const predict = useRef(null);
   const current = useRef(null);
-  const offset = useRef(0);
   const controls = useRef(null);
   const view = useRef({ yaw: 0, pitch: 0, sensitivity: 1 });
   const portrait = useRef(null);
@@ -51,7 +49,6 @@ export default function Pvp() {
 
   function receive(data) {
     if (current.current && (current.current.code !== data.room.code || current.current.revision > data.room.revision)) return;
-    offset.current = data.now - Date.now();
     current.current = data.room;
     setRoom(data.room);
     if (data.room.phase === "over") controls.current?.unlock();
@@ -73,8 +70,7 @@ export default function Pvp() {
       const stored = JSON.parse(sessionStorage.getItem(sessionKey));
       if (stored?.token && stored?.code) setConnection(stored);
     } catch {}
-    const timer = setInterval(() => setTime(Date.now()), 100);
-    return () => { mounted = false; clearInterval(timer); };
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
@@ -93,7 +89,7 @@ export default function Pvp() {
           return;
         }
       }
-      if (!controller.signal.aborted && current.current?.phase !== "over") timer = setTimeout(sync, 850);
+      if (!controller.signal.aborted && current.current?.phase !== "over") timer = setTimeout(sync, 450);
     }
     sync();
     return () => { controller.abort(); clearTimeout(timer); };
@@ -129,9 +125,8 @@ export default function Pvp() {
   const seat = connection?.seat ?? 0;
   const opponent = 1 - seat;
   const defending = room?.phase === "defend" && room.attacker !== seat;
-  const serverTime = time + offset.current;
   const playable = room && !["waiting", "over"].includes(room.phase);
-  const canDraw = ready && playable && serverTime < room.deadline && serverTime >= room.opensAt &&
+  const canDraw = ready && playable &&
     (defending || room.phase === "attack" && room.attacker === seat);
 
   async function draw(points) {
@@ -160,7 +155,7 @@ export default function Pvp() {
   const hit = room?.hit;
   const streak = room?.guardStreaks?.[seat] ?? 0;
   const focus = focusAt(streak);
-  const settled = room?.phase === "result" || room?.phase === "over";
+  const settled = Boolean(hit);
   const hitImpact = settled && hit?.damage > 0 ? {
     id: `${room.code}:${room.turn}`, target: hit.target === seat ? "player" : "enemy", elements: [hit.rune],
   } : null;
@@ -184,7 +179,7 @@ export default function Pvp() {
         view={view} onUnlock={onUnlock} onRelease={draw} />
       {!room ? <div className="modal panel">
         <h1>Private duel</h1>
-        <p>{pvpHP} HP each. Basic hits deal 1 damage, and weaknesses deal 2. Chain blocks to build Focused.</p>
+        <p>{pvpHP} HP each. There is no drawing timer. Release to cast, and chain blocks to build Focused.</p>
         <button disabled={!ready || busy || Boolean(connection)} onClick={() => enter("create")}>Create room</button>
         <label>Room code<input value={code} maxLength={10} onChange={event => setCode(event.target.value.toUpperCase().trim())} /></label>
         <button disabled={!ready || busy || code.length !== 10 || Boolean(connection)} onClick={() => enter("join")}>Join room</button>
@@ -203,10 +198,8 @@ export default function Pvp() {
           <span>Focused!</span><span>{streak} guards</span>
         </div>}
         <div className="title-announcement pvp-status" role="status">
-          {room.phase === "result" ? hit.damage ? `${hit.shieldBroken ? "Shield shattered · " : ""}${hit.damage} damage` : "Blocked"
-            : defending ? canDraw ? "Draw your counter" : "Incoming drawing"
-            : room.attacker === seat ? "Draw your attack" : "Opponent’s turn"}
-          {canDraw && ` · ${Math.max(0, Math.ceil((room.deadline - serverTime) / 1000))}s`}
+          {defending ? "Draw your counter" : room.attacker === seat ? "Draw your attack" : "Opponent’s turn"}
+          {hit && ` · ${hit.damage ? `${hit.shieldBroken ? "Shield shattered · " : ""}${hit.damage} damage` : "Blocked"}`}
         </div>
         {defending && room.bitmap && <OpponentDrawing key={room.turn} bitmap={room.bitmap} />}
         <section className="hud pvp-hud" aria-label="Duel health">

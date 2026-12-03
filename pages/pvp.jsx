@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import AimCanvas from "../components/AimCanvas";
 import { loadRecognizer, rasterize } from "../lib/spellcaster-recognizer";
 import { pvpHP } from "../lib/spellcaster-pvp";
+import { focusAt } from "../lib/spellcaster-game";
 
 const Scene = dynamic(() => import("../components/DuelScene"), { ssr: false });
 const sessionKey = "spellcaster-pvp-session";
@@ -157,6 +158,8 @@ export default function Pvp() {
   }
 
   const hit = room?.hit;
+  const streak = room?.guardStreaks?.[seat] ?? 0;
+  const focus = focusAt(streak);
   const settled = room?.phase === "result" || room?.phase === "over";
   const hitImpact = settled && hit?.damage > 0 ? {
     id: `${room.code}:${room.turn}`, target: hit.target === seat ? "player" : "enemy", elements: [hit.rune],
@@ -173,6 +176,7 @@ export default function Pvp() {
     <section className="arena" aria-label="PvP duel arena">
       <Scene element={room?.players[opponent]?.element ?? "lightning"} player={room?.players[seat]?.element}
         pose={enemyPose} view={view} playerAction={playerAction} impact={hitImpact}
+        focus={focus} shieldBroken={Boolean(settled && hit?.target === opponent && hit.shieldBroken)}
         guard={settled && hit?.target === opponent && !hit.damage ? hit.counter : null}
         playerGuard={settled && hit?.target === seat && !hit.damage ? hit.counter : null}
         turn={room?.turn} portraitHost={portrait} />
@@ -180,7 +184,7 @@ export default function Pvp() {
         view={view} onUnlock={onUnlock} onRelease={draw} />
       {!room ? <div className="modal panel">
         <h1>Private duel</h1>
-        <p>{pvpHP} HP each. One round. Read your opponent’s drawing to choose a counter.</p>
+        <p>{pvpHP} HP each. Basic hits deal 1 damage, and weaknesses deal 2. Chain blocks to build Focused.</p>
         <button disabled={!ready || busy || Boolean(connection)} onClick={() => enter("create")}>Create room</button>
         <label>Room code<input value={code} maxLength={10} onChange={event => setCode(event.target.value.toUpperCase().trim())} /></label>
         <button disabled={!ready || busy || code.length !== 10 || Boolean(connection)} onClick={() => enter("join")}>Join room</button>
@@ -195,8 +199,11 @@ export default function Pvp() {
         <p>{room.forfeited ? "A player left the match." : "The round is over."}</p>
         <button onClick={reset}>Back to lobby</button>
       </div> : <>
+        {focus && <div key={streak} className="focus-combo" style={{ color: focus.color }} role="status">
+          <span>Focused!</span><span>{streak} guards</span>
+        </div>}
         <div className="title-announcement pvp-status" role="status">
-          {room.phase === "result" ? hit.damage ? `${hit.damage} damage` : "Blocked"
+          {room.phase === "result" ? hit.damage ? `${hit.shieldBroken ? "Shield shattered · " : ""}${hit.damage} damage` : "Blocked"
             : defending ? canDraw ? "Draw your counter" : "Incoming drawing"
             : room.attacker === seat ? "Draw your attack" : "Opponent’s turn"}
           {canDraw && ` · ${Math.max(0, Math.ceil((room.deadline - serverTime) / 1000))}s`}

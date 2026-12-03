@@ -52,7 +52,8 @@ export default async function handler(req, res) {
   try {
     if (action === "create") {
       const room = { code: randomBytes(5).toString("hex").toUpperCase(), players: [playerFor(token)],
-        hp: [pvpHP, pvpHP], phase: "waiting", turn: 0, revision: 0, attacker: 0, winner: null, expires: now + 3600000 };
+        hp: [pvpHP, pvpHP], guardStreaks: [0, 0], phase: "waiting", turn: 0, revision: 0,
+        attacker: 0, winner: null, expires: now + 3600000 };
       await save(room);
       return res.json({ room: visible(room), seat: 0, now });
     }

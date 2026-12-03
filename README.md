@@ -58,7 +58,7 @@ Review the prompted labels before using them for training. Keep drawings from th
 
 ### Collect opt-in sessions on Vercel
 
-Connect a **private Vercel Blob** store to the Spellcaster project and deploy with its server-side `BLOB_READ_WRITE_TOKEN`. Set `DEV_COLLECTION_CODE` in Vercel if you want to limit who can share to invited playtesters. After the store is connected, Dev mode offers an unchecked sharing option. Shared sessions upload on completion or **Exit collection** from the pause menu.
+Connect a **private Vercel Blob** store to the Spellcaster project. Vercel's OIDC connection supplies `BLOB_STORE_ID` and lets the SDK authenticate automatically. Existing connections with a server-side `BLOB_READ_WRITE_TOKEN` also work. Set `DEV_COLLECTION_CODE` in Vercel if you want to limit who can share to invited playtesters. After the store is connected, Dev mode offers an unchecked sharing option. Shared sessions upload on completion or **Exit collection** from the pause menu.
 
 From your laptop, sign in to Vercel, open the project's **Storage** tab, and download session JSON files from `spellcaster-dev/` in the private store. The same converter works on these files.
 

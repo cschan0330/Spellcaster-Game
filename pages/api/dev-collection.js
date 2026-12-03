@@ -48,7 +48,7 @@ function matchesCode(value, secret) {
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  const enabled = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  const enabled = Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
   const secret = process.env.DEV_COLLECTION_CODE;
   if (req.method === "GET") return res.json({ enabled, requiresCode: Boolean(secret) });
   if (req.method !== "POST") {

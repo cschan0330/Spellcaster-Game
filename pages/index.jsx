@@ -497,6 +497,7 @@ export default function Home() {
             <button onClick={() => setMode("tutorial")}>How to play</button>
             <button onClick={() => setMode("rankings")}>Rankings</button>
             <button onClick={openDevMode}>Developer mode</button>
+            <button onClick={() => window.location.assign("/pvp")}>PvP</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
           </nav>
         </> : mode === "dev" ? <dialog ref={devDialog} className="dev-dialog panel" aria-labelledby="dev-consent-title"

@@ -71,6 +71,7 @@ export default function Home() {
   const [devConsent, setDevConsent] = useState(false);
   const [devCode, setDevCode] = useState("");
   const [shareStatus, setShareStatus] = useState("idle");
+  const devDialog = useRef(null);
   const upload = useRef(null);
   const devWrites = useRef(Promise.resolve());
   const counts = useRef(freshCounts());
@@ -275,7 +276,7 @@ export default function Home() {
     }
   }
   function start(dev = false) {
-    if (model !== "ready" || live.current) return;
+    if (model !== "ready" || live.current || (dev && !canStartDev)) return;
     if (dev) {
       counts.current = freshCounts();
       setDevProgress(0);
@@ -284,20 +285,34 @@ export default function Home() {
     }
     begin({
       id: crypto.randomUUID(), turn: 0, player: randomElement(), dev,
-      devShare: Boolean(dev && cloudOptions?.enabled && devConsent),
+      devShare: dev,
       name: Array.from(name.trim()).slice(0, 20).join("") || "Apprentice",
       score: 0, wins: 0, highest: 0,
     });
   }
 
+  const canStartDev = Boolean(cloudOptions?.enabled && devConsent && (!cloudOptions.requiresCode || devCode.trim()));
+  function openDevMode() {
+    setDevMessage("");
+    setCloudOptions(null);
+    setDevConsent(false);
+    setDevCode("");
+    setMode("dev");
+  }
+
   useEffect(() => {
     if (mode !== "dev" || game) return;
+    const dialog = devDialog.current;
+    dialog.showModal();
     const controller = new AbortController();
     fetch("/api/dev-collection", { signal: controller.signal })
       .then(response => response.json())
       .then(setCloudOptions)
-      .catch(() => {});
-    return () => controller.abort();
+      .catch(() => { if (!controller.signal.aborted) setCloudOptions({ enabled: false }); });
+    return () => {
+      controller.abort();
+      dialog.close();
+    };
   }, [mode, game]);
 
   async function shareCollection(id) {
@@ -481,17 +496,12 @@ export default function Home() {
             {model === "error" && <button className="primary" onClick={prepare}>Retry loading</button>}
             <button onClick={() => setMode("tutorial")}>How to play</button>
             <button onClick={() => setMode("rankings")}>Rankings</button>
-            <button onClick={() => { setDevMessage(""); setMode("dev"); }}>Developer mode</button>
+            <button onClick={openDevMode}>Developer mode</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
           </nav>
-        </> : <div className="welcome panel">
-            {mode === "tutorial" ? <>
-              <h1>How to play</h1>
-              <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, draw with one finger. Match incoming spells in order, or draw a rune to attack.</p>
-              <p>Release each stroke to cast it. The counter list highlights the current incoming spell. X clears your stroke and R recenters. Press Esc or select your portrait to pause.</p>
-              <div className="tutorial-runes">{elements.map((element) => <Rune key={element} element={element} named />)}</div>
-            </> : mode === "dev" ? <>
-              <h1>Dev mode</h1>
+        </> : mode === "dev" ? <dialog ref={devDialog} className="dev-dialog panel" aria-labelledby="dev-consent-title"
+          onCancel={event => { event.preventDefault(); setMode("title"); }}>
+              <h1 id="dev-consent-title">Share your drawings?</h1>
               <p>Draw the prompted rune. Collect {samplesPerRune} recorded drawings per element ({sampleTarget} total). Health resets when depleted.</p>
               <p>Low-confidence predictions count if the drawing reached the model. Export a local copy at any time.</p>
               {cloudOptions?.enabled ? <>
@@ -501,11 +511,17 @@ export default function Home() {
                   <input type="password" value={devCode} onChange={event => setDevCode(event.target.value)} />
                 </label>}
                 {devConsent && <p>The session uploads when you finish or choose Exit collection.</p>}
-              </> : <p>Collection is saved in this browser. Shared storage is unavailable.</p>}
+              </> : <p role="status">{cloudOptions ? "Shared storage is unavailable. Dev mode cannot start." : "Checking shared storage…"}</p>}
               {devMessage && <p role="status">{devMessage}</p>}
-              <button className="primary" onClick={() => start(true)}
-                disabled={model !== "ready" || (cloudOptions?.enabled && cloudOptions.requiresCode && devConsent && !devCode)}>Start collection</button>
+              <button className="primary" onClick={() => start(true)} disabled={model !== "ready" || !canStartDev}>Start collection</button>
               <button onClick={downloadDevData}>Export saved data</button>
+              <button onClick={() => setMode("title")}>Back</button>
+        </dialog> : <div className="welcome panel">
+            {mode === "tutorial" ? <>
+              <h1>How to play</h1>
+              <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, draw with one finger. Match incoming spells in order, or draw a rune to attack.</p>
+              <p>Release each stroke to cast it. The counter list highlights the current incoming spell. X clears your stroke and R recenters. Press Esc or select your portrait to pause.</p>
+              <div className="tutorial-runes">{elements.map((element) => <Rune key={element} element={element} named />)}</div>
             </> : <>
               <Leaderboard rows={rows} />
               <label htmlFor="name">Display name</label>
@@ -537,7 +553,7 @@ export default function Home() {
               shareStatus === "sending" ? "Uploading session…" : ""}</p>}
             {shareStatus === "failed" && <button onClick={() => shareCollection(game.id)}>Retry sharing</button>}
             <button className="primary" onClick={downloadDevData}>Export saved data</button>
-            <button disabled={shareStatus === "sending"} onClick={() => { publish(null); setMode("dev"); }}>Back to Dev mode</button>
+            <button disabled={shareStatus === "sending"} onClick={() => { publish(null); openDevMode(); }}>Back to Dev mode</button>
           </> : <>
           <p>{game.phase === "won" ? `+${game.points} points · ` : ""}{game.score.toLocaleString()} total points · {game.wins} wins · Level {game.highest}</p>
           {game.phase === "won" ? <div className="row">

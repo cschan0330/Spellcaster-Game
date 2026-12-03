@@ -63,6 +63,8 @@ button.primary { background: #f5ce72; }
 button.primary:hover:not(:disabled) { background: var(--gilt); }
 input { width: 100%; min-height: 44px; padding: .55rem .7rem; border: 2px solid var(--brass); border-radius: 0; background: #fff0ca; }
 .dev-consent { width: auto; min-height: 0; accent-color: var(--brass); }
+.dev-dialog[open] { display: grid; gap: .65rem; width: min(470px, calc(100% - 2rem)); padding: 1.15rem; }
+.dev-dialog::backdrop { background: #1a1026bd; }
 .game { max-width: 1920px; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; }
 .game:fullscreen, .game.expanded { width: 100%; max-width: none; height: 100%; overflow: auto; background: #21182f; }
 .game.expanded { position: fixed; inset: 0; z-index: 10; }

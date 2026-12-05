@@ -131,3 +131,4 @@ Drawing data is processed locally and is not included in saved runs. The initial
 - The results screen reports the upload outcome and allows retrying data saved on the device. The Developer mode entry and collection quota are removed.
 - Mouse drawing keeps first-person camera movement. Touch drawing follows the finger and holds the camera fixed during the stroke.
 - The solo attack window displays a large top-center “Cast!” prompt in the same typeface as “Focused!” on desktop and mobile.
+- Headings, buttons, and combat prompts use a readable old-style serif. Instructions, consent copy, and HUD labels use a system sans-serif.

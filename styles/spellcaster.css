@@ -2,11 +2,11 @@
 .focus-combo {
   position: absolute; z-index: 3; top: 36%; left: clamp(.8rem, 5vw, 4rem);
   display: grid; pointer-events: none;
-  font: 400 clamp(1.8rem, 5vw, 4rem)/.9 "Jacquard 12", "Pixelify Sans", monospace;
+  font: 700 clamp(1.8rem, 5vw, 4rem)/1 var(--display-font);
   text-shadow: 2px 2px #1b1025, -1px -1px #1b1025, 0 0 .24em currentColor;
   animation: focus-pop .3s ease-out;
 }
-.focus-combo span + span { font: 400 .42em/1.5 "Pixelify Sans", monospace; }
+.focus-combo span + span { font: 500 .42em/1.5 var(--body-font); }
 .focus-combo.cast-prompt {
   top: max(.8rem, env(safe-area-inset-top)); inset-inline: 0;
   color: #ffe09a; font-size: clamp(3rem, 7vw, 5.25rem); text-align: center;
@@ -32,6 +32,8 @@
   .focus-combo, .focus-combo.rune-notice { animation: none; }
 }
 :root {
+  --display-font: "Palatino Linotype", Palatino, Georgia, serif;
+  --body-font: system-ui, sans-serif;
   color-scheme: light;
   --ink: #24150f;
   --brass: #885833;
@@ -45,9 +47,9 @@
     0 calc(100% - 4px), 0 4px, 2px 4px, 2px 2px, 4px 2px);
   background: #21182f;
 }
-body { margin: 0; color: #000; font: 17px "Pixelify Sans", monospace; }
+body { margin: 0; color: #000; font: 16px/1.4 var(--body-font); }
 h1, h2, p, ol, ul { margin: 0; font-weight: 400; }
-h1, h2, button, .title-announcement { font-family: "Jacquard 12", "Pixelify Sans", monospace; }
+h1, h2, .title-announcement { font-family: var(--display-font); font-weight: 700; }
 h1 { font-size: clamp(2.4rem, 7vw, 4.5rem); line-height: .98; }
 h2 { font-size: 1.7rem; }
 button, input { font: inherit; color: inherit; }
@@ -55,7 +57,7 @@ button, .panel, .title-announcement { clip-path: var(--pixel-edge); }
 button {
   min-height: 44px; padding: .45rem .65rem;
   border: 2px solid var(--ink); border-radius: 0; cursor: pointer;
-  font: 400 1.43rem/.95 "Jacquard 12", "Pixelify Sans", monospace;
+  font: 700 1.0625rem/1.2 var(--display-font);
   background: linear-gradient(#f6dd9b 0 4px, #e1be79 4px calc(100% - 4px), #bf9156 calc(100% - 4px));
   box-shadow: inset 0 0 0 2px var(--brass);
 }

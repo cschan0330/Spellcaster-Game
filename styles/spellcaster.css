@@ -7,6 +7,11 @@
   animation: focus-pop .3s ease-out;
 }
 .focus-combo span + span { font: 400 .42em/1.5 "Pixelify Sans", monospace; }
+.focus-combo.cast-prompt {
+  top: max(.8rem, env(safe-area-inset-top)); inset-inline: 0;
+  color: #ffe09a; font-size: clamp(3rem, 7vw, 5.25rem); text-align: center;
+  animation: none;
+}
 .focus-combo.rune-notice {
   left: auto; right: clamp(.8rem, 5vw, 4rem); text-align: right;
   color: var(--notice-color, #f8e1ae);

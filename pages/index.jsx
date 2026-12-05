@@ -430,6 +430,7 @@ export default function Home() {
         <img className={`enemy ${pose}`} src={sprite(enemy, pose)} alt={game ? `${label(enemy)} wizard` : ""} />
         <AimCanvas controls={canvas} canAim={canAim} enabled={Boolean(active)} locked={Boolean(game?.pending)}
           view={view} onUnlock={onUnlock} onRelease={releaseDrawing} />
+        {active && game.phase === "attack" && <div className="focus-combo cast-prompt" aria-hidden="true">Cast!</div>}
         {focus && <div key={focus.guards} className="focus-combo" style={{ color: focus.color }} role="status">
           <span>Focused!</span>
           <span>{game.guardStreak} guards</span>

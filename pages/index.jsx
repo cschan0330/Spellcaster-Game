@@ -5,7 +5,7 @@ import AimCanvas from "../components/AimCanvas";
 import { createDuelAudio, playDuelTransition } from "../lib/spellcaster-audio";
 import { advance, damageCue, elements, enemyCastDelay, enemyCastDuration, enemySequence, focusAt, inputPhases, levelAt, openDuel, playerCastDuration, randomElement, rules } from "../lib/spellcaster-game";
 import { loadRecognizer, modelVersion, rasterize } from "../lib/spellcaster-recognizer";
-import { exportDevRecords, samplesPerRune, saveDevRecord, shareDevSession } from "../lib/spellcaster-dev";
+import { saveGameplayRecord, shareGameplaySession } from "../lib/spellcaster-collection";
 
 const DuelScene = dynamic(() => import("../components/DuelScene"), { ssr: false });
 
@@ -20,8 +20,6 @@ const runeStrip = (element) => `/assets/enemy-runes/${element}.png`;
 const sprite = (element, pose = "idle") => `/assets/wizards/${element}-${pose}.png`;
 const now = () => performance.now();
 const label = (element) => element[0].toUpperCase() + element.slice(1);
-const sampleTarget = samplesPerRune * elements.length;
-const freshCounts = () => Object.fromEntries(elements.map(element => [element, 0]));
 
 function Rune({ element, named = false }) {
   return <span className={`rune ${element}`} role={named ? undefined : "img"} aria-label={named ? undefined : label(element)}>
@@ -65,16 +63,14 @@ export default function Home() {
   const [rows, setRows] = useState([]);
   const [notice, setNotice] = useState("");
   const [runeNotice, setRuneNotice] = useState(null);
-  const [devProgress, setDevProgress] = useState(0);
-  const [devMessage, setDevMessage] = useState("");
+  const [shareMessage, setShareMessage] = useState("");
   const [cloudOptions, setCloudOptions] = useState(null);
-  const [devConsent, setDevConsent] = useState(false);
-  const [devCode, setDevCode] = useState("");
+  const [gameplayConsent, setGameplayConsent] = useState(false);
   const [shareStatus, setShareStatus] = useState("idle");
-  const devDialog = useRef(null);
+  const consentDialog = useRef(null);
   const upload = useRef(null);
-  const devWrites = useRef(Promise.resolve());
-  const counts = useRef(freshCounts());
+  const gameplayWrites = useRef(Promise.resolve());
+  const pendingDrawing = useRef(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [sensitivity, setSensitivity] = useState(1);
@@ -169,12 +165,13 @@ export default function Home() {
     }
     live.current = next;
     setGame(next);
-    if (next?.dev && (previous?.id !== next.id || previous.turn !== next.turn || previous.paused !== next.paused)) {
-      const { id, turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, feedback, paused, collectionComplete } = next;
-      devWrites.current = devWrites.current.then(() => saveDevRecord({ type: "play", session: id, at: Date.now(), modelVersion, rulesVersion: rules.version,
-        turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, feedback, paused, collectionComplete,
-      })).catch(() => setDevMessage("Could not save some local game data."));
-      if (phase === "over" && next.devShare) shareCollection(id);
+    if (next && (previous?.id !== next.id || previous.turn !== next.turn || previous.paused !== next.paused)) {
+      const { id, turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, paused,
+        score, wins, highest } = next;
+      queueGameplayRecord({ type: "play", session: id, at: Date.now(), modelVersion, rulesVersion: rules.version,
+        turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, paused, score, wins, highest,
+      });
+      if (phase === "over") shareCollection(id);
     }
     playDuelTransition(audio.current, previous, next);
   }
@@ -186,10 +183,6 @@ export default function Home() {
     if (next !== current) {
       if (type === "prediction") {
         setRuneNotice(previous => ({ id: next.id, rune: payload.rune, key: (previous?.key ?? 0) + 1 }));
-      }
-      if (next.dev && elements.every(element => counts.current[element] >= samplesPerRune) &&
-          (["attackResult", "defenseResult"].includes(next.phase) || (type === "prediction" && !payload.rune))) {
-        next = { ...next, phase: "over", paused: false, collectionComplete: true };
       }
       if (next.turn !== current.turn || next.paused) canvas.current?.clear();
       publish(next);
@@ -235,7 +228,7 @@ export default function Home() {
   }, [game?.id, game?.phase]);
 
   useEffect(() => {
-    if (game?.phase !== "over" || game.dev || saved.current.has(game.id)) return;
+    if (game?.phase !== "over" || saved.current.has(game.id)) return;
     saved.current.add(game.id);
     const row = {
       id: game.id, name: game.name, score: game.score, wins: game.wins,
@@ -249,7 +242,7 @@ export default function Home() {
     catch { setNotice("Local storage is unavailable. This score could not be saved."); }
   }, [game]);
 
-  function begin(run) {
+  function begin(run, touch = false) {
     try {
       audio.current ??= createDuelAudio();
       audio.current?.resume();
@@ -260,54 +253,52 @@ export default function Home() {
     setClock(time);
     setNotice("");
     recenter();
-    publish(openDuel(run, time, randomElement(), run.dev ? [randomElement()] : enemySequence(levelAt(run.score), run.player)));
-    canvas.current?.lock();
+    publish(openDuel(run, time, randomElement(), enemySequence(levelAt(run.score), run.player)));
+    if (!touch) canvas.current?.lock();
   }
   function recenter() {
     canvas.current?.clear();
     view.current.yaw = 0;
     view.current.pitch = 0;
   }
-  function resume() {
+  function resume(event) {
     if (live.current?.paused) {
       audio.current?.resume();
       send("resume");
-      canvas.current?.lock();
+      if (event?.nativeEvent.pointerType !== "touch") canvas.current?.lock();
     }
   }
-  function start(dev = false) {
-    if (model !== "ready" || live.current || (dev && !canStartDev)) return;
-    if (dev) {
-      counts.current = freshCounts();
-      setDevProgress(0);
-      setDevMessage("");
-      setShareStatus("idle");
-    }
-    begin({
-      id: crypto.randomUUID(), turn: 0, player: randomElement(), dev,
-      devShare: dev,
-      name: Array.from(name.trim()).slice(0, 20).join("") || "Apprentice",
-      score: 0, wins: 0, highest: 0,
-    });
+  const canStart = Boolean(cloudOptions?.enabled && gameplayConsent);
+
+  function openConsent() {
+    if (model !== "ready" || live.current) return;
+    setShareMessage("");
+    setCloudOptions(null);
+    setGameplayConsent(false);
+    setMode("consent");
   }
 
-  const canStartDev = Boolean(cloudOptions?.enabled && devConsent && (!cloudOptions.requiresCode || devCode.trim()));
-  function openDevMode() {
-    setDevMessage("");
-    setCloudOptions(null);
-    setDevConsent(false);
-    setDevCode("");
-    setMode("dev");
+  function start(event) {
+    if (model !== "ready" || live.current || mode !== "consent" || !canStart) return;
+    setShareStatus("idle");
+    begin({
+      id: crypto.randomUUID(), turn: 0, player: randomElement(),
+      name: Array.from(name.trim()).slice(0, 20).join("") || "Apprentice",
+      score: 0, wins: 0, highest: 0,
+    }, event.nativeEvent.pointerType === "touch");
   }
 
   useEffect(() => {
-    if (mode !== "dev" || game) return;
-    const dialog = devDialog.current;
+    if (mode !== "consent" || game) return;
+    const dialog = consentDialog.current;
     dialog.showModal();
     const controller = new AbortController();
-    fetch("/api/dev-collection", { signal: controller.signal })
-      .then(response => response.json())
-      .then(setCloudOptions)
+    fetch("/api/gameplay-collection", { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error("Storage status unavailable");
+        return response.json();
+      })
+      .then(options => { if (!controller.signal.aborted) setCloudOptions(options); })
       .catch(() => { if (!controller.signal.aborted) setCloudOptions({ enabled: false }); });
     return () => {
       controller.abort();
@@ -315,17 +306,23 @@ export default function Home() {
     };
   }, [mode, game]);
 
+  function queueGameplayRecord(record) {
+    gameplayWrites.current = gameplayWrites.current.then(() => saveGameplayRecord(record))
+      .catch(() => setShareMessage("Some gameplay data could not be saved on this device."));
+  }
+
   async function shareCollection(id) {
     if (upload.current) return;
     setShareStatus("sending");
     upload.current = id;
     try {
-      await devWrites.current;
-      await shareDevSession(id, devCode);
+      await pendingDrawing.current;
+      await gameplayWrites.current;
+      await shareGameplaySession(id);
       setShareStatus("saved");
     } catch (error) {
       setShareStatus("failed");
-      setDevMessage(error.message || "Upload failed. The data stays in this browser.");
+      setShareMessage(error.message || "Upload failed. Saved data stays in this browser.");
     } finally {
       upload.current = null;
     }
@@ -341,28 +338,22 @@ export default function Home() {
       if (event.target?.closest?.("button, a, input, select, textarea, [contenteditable]") &&
           ["Enter", " "].includes(event.key)) return;
       event.preventDefault();
-      start();
+      openConsent();
     }
     window.addEventListener("keydown", startOnKey);
     return () => window.removeEventListener("keydown", startOnKey);
   }, [game, mode, model, name]);
-  function expectedRune(game) {
-    if (game.phase === "defend") return rules.counterOf[game.incoming[game.slot]];
-    return elements.reduce((least, element) => counts.current[element] < counts.current[least] ? element : least);
-  }
-
-  async function downloadDevData() {
-    try {
-      if (!await exportDevRecords()) setDevMessage("No dev data has been saved yet.");
-    } catch {
-      setDevMessage("Could not export the local dev data.");
-    }
+  function releaseDrawing(points, inputDetails) {
+    const task = recognize(points, inputDetails);
+    pendingDrawing.current = task;
+    void task.finally(() => {
+      if (pendingDrawing.current === task) pendingDrawing.current = null;
+    });
   }
 
   async function recognize(points, inputDetails) {
     const turn = live.current;
     if (!turn || turn.pending || !send("release", turn)?.pending) return;
-    const intended = turn.dev ? expectedRune(turn) : null;
     const started = now();
     let stroke;
     let prediction;
@@ -383,24 +374,13 @@ export default function Home() {
       outcome = "inference-error";
       result = { message: "Recognition failed. Try the stroke again." };
     }
-    if (turn.dev) {
-      try {
-        await saveDevRecord({
-          type: "drawing", session: turn.id, at: Date.now(), modelVersion, turn: turn.turn,
-          phase: turn.phase, incoming: turn.phase === "defend" ? turn.incoming[turn.slot] : null,
-          intended, labelSource: "game-prompt", points, ...inputDetails, outcome,
-          pixels: stroke ? Array.from(stroke.pixels) : null, prediction: prediction ?? null,
-          misclassified: prediction ? prediction.rune !== intended : null,
-          recognitionMs: now() - started,
-        });
-        if (prediction && live.current?.id === turn.id) {
-          counts.current[intended]++;
-          setDevProgress(elements.reduce((sum, element) => sum + Math.min(samplesPerRune, counts.current[element]), 0));
-        }
-      } catch {
-        setDevMessage("Drawing could not be saved. It did not count toward the target.");
-      }
-    }
+    queueGameplayRecord({
+      type: "drawing", session: turn.id, at: Date.now(), modelVersion, turn: turn.turn,
+      phase: turn.phase, rulesVersion: rules.version, incoming: turn.phase === "defend" ? turn.incoming[turn.slot] : null,
+      points, ...inputDetails, outcome,
+      pixels: stroke ? Array.from(stroke.pixels) : null, prediction: prediction ?? null,
+      recognitionMs: now() - started,
+    });
     try {
       send("prediction", turn, result);
     } finally {
@@ -441,7 +421,7 @@ export default function Home() {
     </Head>
     <main className={expanded ? "game expanded" : "game"} ref={gameRoot}>
       <section className={game ? "arena" : "arena title-arena"} data-paused={game?.paused || undefined} aria-label="Wizard duel arena" onClick={(event) => {
-      if (!game && mode === "title" && !event.target.closest(".title-menu")) start();
+      if (!game && mode === "title" && !event.target.closest(".title-menu")) openConsent();
       }}>
         <DuelScene element={enemy} player={game?.player} pose={pose} view={view}
           playerAction={playerAction} impact={impact} guard={guard} playerGuard={playerGuard}
@@ -449,7 +429,7 @@ export default function Home() {
           turn={game?.turn} paused={Boolean(game?.paused)} portraitHost={portraitHost} />
         <img className={`enemy ${pose}`} src={sprite(enemy, pose)} alt={game ? `${label(enemy)} wizard` : ""} />
         <AimCanvas controls={canvas} canAim={canAim} enabled={Boolean(active)} locked={Boolean(game?.pending)}
-          view={view} onUnlock={onUnlock} onRelease={recognize} />
+          view={view} onUnlock={onUnlock} onRelease={releaseDrawing} />
         {focus && <div key={focus.guards} className="focus-combo" style={{ color: focus.color }} role="status">
           <span>Focused!</span>
           <span>{game.guardStreak} guards</span>
@@ -458,11 +438,9 @@ export default function Home() {
           className={`focus-combo rune-notice ${runeNotice.rune ?? ""}`} role="status">
           {runeNotice.rune ? `${label(runeNotice.rune)}!` : "What?"}
         </div>}
-        {game?.dev && game.phase !== "over" && <div className="title-announcement dev-progress" role="status">
-          <span>Dev mode · {devProgress}/{sampleTarget}</span>
-          {inputPhases.includes(game.phase) && <span>Draw {label(expectedRune(game))}</span>}
-          {devMessage && <span>{devMessage}</span>}
-        </div>}
+        {canAim && <button className="touch-start mobile-pause" onPointerUp={event => {
+          if (event.pointerType === "touch") send("pause");
+        }} onClick={() => send("pause")}>Pause</button>}
         {game && <div className="enemy-vitals">
           <Rune element={enemy} />
           <HealthBar hp={game.enemyHP} maximum={game.enemyMaxHP} owner="Enemy" />
@@ -490,37 +468,31 @@ export default function Home() {
           <div key={`damage-${game.turn}`} className="player-hit" aria-hidden="true" />}
         {!game && (mode === "title" ? <>
           <p className="title-announcement" role="status">
-            {model === "ready" ? "Press any key to play" : model === "loading" ? "Loading runes…" : "Runes could not load."}
+            {model === "ready" ? <><span className="keyboard-start">Press any key to play</span><span className="touch-start">Tap to play</span></> : model === "loading" ? "Loading runes…" : "Runes could not load."}
           </p>
           <nav className="title-menu" aria-label="Spellcaster">
             {model === "error" && <button className="primary" onClick={prepare}>Retry loading</button>}
             <button onClick={() => setMode("tutorial")}>How to play</button>
             <button onClick={() => setMode("rankings")}>Rankings</button>
-            <button onClick={openDevMode}>Developer mode</button>
+            {model === "ready" && <button className="primary touch-start" onClick={openConsent}>Play</button>}
             <button onClick={() => window.location.assign("/pvp")}>PvP</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
           </nav>
-        </> : mode === "dev" ? <dialog ref={devDialog} className="dev-dialog panel" aria-labelledby="dev-consent-title"
+        </> : mode === "consent" ? <dialog ref={consentDialog} className="consent-dialog panel" aria-labelledby="gameplay-consent-title"
           onCancel={event => { event.preventDefault(); setMode("title"); }}>
-              <h1 id="dev-consent-title">Share your drawings?</h1>
-              <p>Draw the prompted rune. Collect {samplesPerRune} recorded drawings per element ({sampleTarget} total). Health resets when depleted.</p>
-              <p>Low-confidence predictions count if the drawing reached the model. Export a local copy at any time.</p>
-              {cloudOptions?.enabled ? <>
-                <label><input className="dev-consent" type="checkbox" checked={devConsent}
-                  onChange={event => setDevConsent(event.target.checked)} /> Share my drawings, model results, timing, and duel events with the project owner for model evaluation and training.</label>
-                {devConsent && cloudOptions.requiresCode && <label>Collection access code
-                  <input type="password" value={devCode} onChange={event => setDevCode(event.target.value)} />
-                </label>}
-                {devConsent && <p>The session uploads when you finish or choose Exit collection.</p>}
-              </> : <p role="status">{cloudOptions ? "Shared storage is unavailable. Dev mode cannot start." : "Checking shared storage…"}</p>}
-              {devMessage && <p role="status">{devMessage}</p>}
-              <button className="primary" onClick={() => start(true)} disabled={model !== "ready" || !canStartDev}>Start collection</button>
-              <button onClick={downloadDevData}>Export saved data</button>
-              <button onClick={() => setMode("title")}>Back</button>
+          <h1 id="gameplay-consent-title">Share gameplay data?</h1>
+          <p>Your rune drawings, model predictions, timing, and duel events are shared with the project owner for model evaluation and training. Your leaderboard name stays on this device.</p>
+          {cloudOptions?.enabled ? <label className="consent-option">
+            <input type="checkbox" checked={gameplayConsent} onChange={event => setGameplayConsent(event.target.checked)} />
+            <span>I agree to share my gameplay data.</span>
+          </label> : <p role="status">{cloudOptions ? "Shared storage is unavailable. The duel cannot start." : "Checking shared storage…"}</p>}
+          <p>The session uploads when the run ends or you choose End and save.</p>
+          <button className="primary" onClick={start} disabled={!canStart || model !== "ready"}>Start duel</button>
+          <button onClick={() => setMode("title")}>Back</button>
         </dialog> : <div className="welcome panel">
             {mode === "tutorial" ? <>
               <h1>How to play</h1>
-              <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, draw with one finger. Match incoming spells in order, or draw a rune to attack.</p>
+              <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, drag with one finger. The camera stays fixed while you draw a rune. Match incoming spells in order, or draw a rune to attack.</p>
               <p>Release each stroke to cast it. The counter list highlights the current incoming spell. X clears your stroke and R recenters. Press Esc or select your portrait to pause.</p>
               <div className="tutorial-runes">{elements.map((element) => <Rune key={element} element={element} named />)}</div>
             </> : <>
@@ -540,31 +512,23 @@ export default function Home() {
           <div className="row actions">
             <button className="primary" onClick={resume}>Resume duel</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
-            {game.dev && <button onClick={downloadDevData}>Export saved data</button>}
-            <button onClick={finish}>{game.dev ? "Exit collection" : "End and save"}</button>
+            <button onClick={finish}>End and save</button>
           </div>
         </div>}
         {game && ["won", "over"].includes(game.phase) && <div className="modal panel">
-          <h1>{game.dev ? game.collectionComplete ? "Collection complete" : "Collection ended" : titles[game.phase]}</h1>
-          {game.dev ? <>
-            <p>{devProgress}/{sampleTarget} drawings toward the balanced target.</p>
-            <p>{elements.map(element => `${label(element)} ${counts.current[element]}`).join(" · ")}</p>
-            {devMessage && <p role="status">{devMessage}</p>}
-            {game.devShare && <p role="status">{shareStatus === "saved" ? "Shared with the project owner." :
-              shareStatus === "sending" ? "Uploading session…" : ""}</p>}
-            {shareStatus === "failed" && <button onClick={() => shareCollection(game.id)}>Retry sharing</button>}
-            <button className="primary" onClick={downloadDevData}>Export saved data</button>
-            <button disabled={shareStatus === "sending"} onClick={() => { publish(null); openDevMode(); }}>Back to Dev mode</button>
-          </> : <>
+          <h1>{titles[game.phase]}</h1>
           <p>{game.phase === "won" ? `+${game.points} points · ` : ""}{game.score.toLocaleString()} total points · {game.wins} wins · Level {game.highest}</p>
           {game.phase === "won" ? <div className="row">
-            <button className="primary" onClick={() => { if (live.current?.phase === "won") begin(live.current); }}>Next duel</button>
+            <button className="primary" onClick={event => { if (live.current?.phase === "won") begin(live.current, event.nativeEvent.pointerType === "touch"); }}>Next duel</button>
             <button onClick={finish}>End and save</button>
           </div> : <>
             {notice && <p role="status">{notice}</p>}
+            {shareMessage && <p role="status">{shareMessage}</p>}
+            {shareStatus === "saved" && <p role="status">Gameplay shared with the project owner.</p>}
+            {shareStatus === "sending" && <p role="status">Uploading gameplay…</p>}
+            {shareStatus === "failed" && <button onClick={() => shareCollection(game.id)}>Retry sharing</button>}
             <Leaderboard rows={rows} />
-            <button className="primary" onClick={() => { publish(null); setMode("title"); }}>Return to title</button>
-          </>}
+            <button className="primary" disabled={shareStatus === "sending"} onClick={() => { publish(null); setMode("title"); }}>Return to title</button>
           </>}
         </div>}
       {game && <section className="hud" aria-label="Duel HUD">

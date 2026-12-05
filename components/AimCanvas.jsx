@@ -77,10 +77,13 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
     const dy = hasLock ? event.movementY : previous ? next.y - previous.y : 0;
     if (!dx && !dy) return;
 
-    const aim = view.current;
-    const turnRate = .0028 * aim.sensitivity;
-    aim.yaw = (aim.yaw + dx * turnRate) % (2 * Math.PI);
-    aim.pitch = Math.max(-1.45, Math.min(1.4, aim.pitch - dy * turnRate));
+    const touchDrawing = stroke.current?.input === "touch";
+    if (!touchDrawing) {
+      const aim = view.current;
+      const turnRate = .0028 * aim.sensitivity;
+      aim.yaw = (aim.yaw + dx * turnRate) % (2 * Math.PI);
+      aim.pitch = Math.max(-1.45, Math.min(1.4, aim.pitch - dy * turnRate));
+    }
     if (!stroke.current) return;
 
     const canvas = ref.current;
@@ -96,8 +99,9 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
     context.shadowBlur = 10;
     context.shadowColor = "#d98aff";
     context.beginPath();
+    const origin = touchDrawing ? stroke.current.origin : { x: canvas.width / 2 - end.x, y: canvas.height / 2 - end.y };
     for (const [index, point] of points.entries()) {
-      context[index ? "lineTo" : "moveTo"](canvas.width / 2 + point.x - end.x, canvas.height / 2 + point.y - end.y);
+      context[index ? "lineTo" : "moveTo"](origin.x + point.x, origin.y + point.y);
     }
     context.stroke();
   }
@@ -112,7 +116,9 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
         clear();
         cursor.current = { x: event.clientX, y: event.clientY };
         if (document.pointerLockElement !== ref.current) ref.current.setPointerCapture(event.pointerId);
-        stroke.current = { id: event.pointerId, started: performance.now(), points: [{ x: 0, y: 0 }] };
+        const bounds = ref.current.getBoundingClientRect();
+        stroke.current = { id: event.pointerId, input: event.pointerType, started: performance.now(),
+          origin: { x: event.clientX - bounds.left, y: event.clientY - bounds.top }, points: [{ x: 0, y: 0 }] };
       }}
       onPointerMove={move}
       onPointerLeave={() => { cursor.current = null; }}
@@ -120,10 +126,11 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
         if (stroke.current?.id !== event.pointerId) return;
         const { points, started } = stroke.current;
         stroke.current = null;
+        if (ref.current.hasPointerCapture(event.pointerId)) ref.current.releasePointerCapture(event.pointerId);
         onRelease(points, { input: event.pointerType, strokeMs: performance.now() - started });
       }}
-      onPointerCancel={clear}
-      onLostPointerCapture={() => { if (stroke.current) clear(); }}
+      onPointerCancel={(event) => { if (stroke.current?.id === event.pointerId) clear(); }}
+      onLostPointerCapture={(event) => { if (stroke.current?.id === event.pointerId) clear(); }}
     />
   </div>;
 }

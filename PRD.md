@@ -122,3 +122,11 @@ Drawing data is processed locally and is not included in saved runs. The initial
 
 - [Model specification](MODEL_SPEC.md)
 - [Combat rules](lib/spellcaster-rules.json)
+
+
+## Normal gameplay collection
+
+- Starting a solo run requires the player to check the gameplay-sharing agreement. The title screen opens the agreement from a keyboard press, arena click, or mobile Play button.
+- Completed or explicitly ended runs upload to the private Vercel Blob store under `spellcaster-gameplay/`. Records include player strokes, exact 28 × 28 model inputs, model predictions and timing, and duel events. The display name stays on the player’s device. Free-play drawings have no verified intended rune label.
+- The results screen reports the upload outcome and allows retrying data saved on the device. The Developer mode entry and collection quota are removed.
+- Mouse drawing keeps first-person camera movement. Touch drawing follows the finger and holds the camera fixed during the stroke.

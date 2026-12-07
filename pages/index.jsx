@@ -366,7 +366,8 @@ export default function Home() {
         result = { message: "Draw a longer continuous stroke." };
       } else {
         prediction = await predict.current(stroke.pixels);
-        outcome = prediction.score >= 0.60 ? "accepted" : "low-confidence";
+        outcome = prediction.rune === "none" ? "not-a-rune"
+          : prediction.score >= 0.60 ? "accepted" : "low-confidence";
         result = outcome === "accepted"
           ? { rune: prediction.rune, drawing: stroke.drawing } : { message: "Rune unclear. Try again." };
       }

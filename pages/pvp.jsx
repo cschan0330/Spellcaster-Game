@@ -137,7 +137,7 @@ export default function Pvp() {
     try {
       const raster = rasterize(points);
       const result = raster && await predict.current(raster.pixels);
-      if (!result || result.score < .60) {
+      if (!result || result.rune === "none" || result.score < .60) {
         setNotice("What?");
         return;
       }

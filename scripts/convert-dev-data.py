@@ -5,7 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-CLASS_ORDER = ("fire", "water", "earth", "wind", "lightning")
+RUNES = ("fire", "water", "earth", "wind", "lightning")
+# Exports from the 6-output model add "none"; older exports have the five runes only.
+KNOWN_ORDERS = (RUNES, RUNES + ("none",))
 
 
 def main():
@@ -16,7 +18,8 @@ def main():
     payload = json.loads(args.export.read_text(encoding="utf-8"))
     if payload.get("schemaVersion") not in (1, 2):
         parser.error("Expected a Spellcaster Dev mode export (version 1 or 2).")
-    if tuple(payload.get("modelInput", {}).get("classOrder", CLASS_ORDER)) != CLASS_ORDER:
+    CLASS_ORDER = tuple(payload.get("modelInput", {}).get("classOrder", RUNES))
+    if CLASS_ORDER not in KNOWN_ORDERS:
         parser.error("The exported class order does not match Spellcaster.")
 
     images, labels, predictions, scores, logits = [], [], [], [], []
@@ -28,7 +31,7 @@ def main():
         if pixels.shape != (784,) or not np.isfinite(pixels).all() or pixels.min() < 0 or pixels.max() > 1:
             parser.error(f"Record {index} has an invalid 28 x 28 input tensor.")
         intended = record.get("intended")
-        if intended not in CLASS_ORDER:
+        if intended not in RUNES:
             parser.error(f"Record {index} has no valid prompted rune label.")
         prediction = record.get("prediction") or {}
         predicted = prediction.get("rune")

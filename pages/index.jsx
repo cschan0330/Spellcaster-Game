@@ -5,6 +5,8 @@ import AimCanvas from "../components/AimCanvas";
 import { createDuelAudio, playDuelTransition } from "../lib/spellcaster-audio";
 import { advance, damageCue, elements, enemyCastDelay, enemyCastDuration, enemySequence, focusAt, inputPhases, levelAt, openDuel, playerCastDuration, randomElement, rules } from "../lib/spellcaster-game";
 import { loadRecognizer, modelVersion, rasterize } from "../lib/spellcaster-recognizer";
+import { castOutcome, checkAttempt, currentStep, drawsInPanel, expectedRune, incomingSpell, remainingSpells, startsCombo, skipAfterMisses,
+  skipStep, startTutorial, tutorialEnemy, tutorialPlayer, tutorialSteps } from "../lib/spellcaster-tutorial";
 import { saveGameplayRecord, shareGameplaySession } from "../lib/spellcaster-collection";
 
 const DuelScene = dynamic(() => import("../components/DuelScene"), { ssr: false });
@@ -26,6 +28,106 @@ function Rune({ element, named = false }) {
     <span className="element-pixel" aria-hidden="true" />
     {named && <span>{label(element)}</span>}
   </span>;
+}
+
+// Clean example of each rune from the enemy rune strips, used as a tracing guide.
+const guideVariant = { fire: 0, water: 0, earth: 3, wind: 1, lightning: 6 };
+
+function RuneGuide({ element }) {
+  return <span className={`tutorial-glyph ${element}`} role="img" aria-label={`${label(element)} rune shape`} style={{
+    backgroundImage: `url(${runeStrip(element)})`,
+    backgroundPositionX: `${guideVariant[element] * 100 / (runeVariants - 1)}%`,
+  }} />;
+}
+
+function CounterList({ incoming }) {
+  return <section className="counter-guide panel" aria-label="Counter spell list">
+    <ul>{elements.map((element) => (
+      <li key={element} className={element === incoming ? "incoming-counter" : undefined}>
+        <Rune element={element} named /><span aria-label="countered by">&rarr;</span><Rune element={rules.counterOf[element]} named />
+      </li>
+    ))}</ul>
+  </section>;
+}
+
+function TutorialPanel({ state, pending, paused, onSkip, onExit, onDuel }) {
+  const step = currentStep(state);
+  const progress = <p className="tutorial-progress">Tutorial · step {Math.min(state.step + 1, tutorialSteps.length)} of {tutorialSteps.length}</p>;
+  const message = <p className="tutorial-message" role="status">{pending ? "Reading rune…" : state.message}</p>;
+  if (step.kind === "duel") {
+    return <div className="welcome panel tutorial-panel">
+      {progress}
+      <h1>Final duel</h1>
+      {message}
+      <p>Now try a real duel against a {label(step.enemy)} wizard. The opponent casts first and you have limited time for each rune: block every incoming spell in order, then attack. Win the duel to finish the tutorial.</p>
+      <p>Remember: blocks in a row keep you Focused, and the rune that counters your opponent's element deals double damage.</p>
+      <p className="tutorial-hint">This practice duel is not saved, shared or ranked.</p>
+      <div className="row actions">
+        <button className="primary" onClick={onDuel}>Start duel</button>
+        <button onClick={onExit}>Exit tutorial</button>
+      </div>
+    </div>;
+  }
+  const incoming = ["counter", "focus"].includes(step.kind) ? step.incoming[state.slot]
+    : step.kind === "weakness" ? step.enemy : null;
+  // A step with several combos lists only the combo being blocked now.
+  const comboStart = step.combo ? Math.floor(state.slot / step.combo) * step.combo : 0;
+  const shown = step.incoming && (step.combo ? step.incoming.slice(comboStart, comboStart + step.combo) : step.incoming);
+  const incomingRow = shown && <p className="tutorial-incoming" aria-label="Incoming spells">
+    {shown.map((element, offset) => {
+      const index = comboStart + offset;
+      return <span key={index}
+        className={index < state.slot ? "blocked" : index === state.slot ? "current" : undefined}>
+        <Rune element={element} named />
+      </span>;
+    })}
+  </p>;
+  return <div className="welcome panel tutorial-panel">
+    {progress}
+    {step.kind === "trace" ? <>
+      <h1>Trace a stroke</h1>
+      <p>Hold the left mouse button and move the mouse to trace with the crosshair, then release. On touch, drag with one finger. Draw anything for now.</p>
+      <p className="tutorial-hint">X clears a stroke and R recenters.</p>
+    </> : step.kind === "rune" ? <>
+      <h1>Draw {label(step.rune)}</h1>
+      <RuneGuide element={step.rune} />
+      <p>Trace this shape in one stroke, then release.</p>
+    </> : step.kind === "scribble" ? <>
+      <h1>Scribbles are rejected</h1>
+      <p>Draw a messy scribble that is not a rune. Drawings that do not look like a rune are rejected and cast nothing.</p>
+    </> : step.kind === "focus" ? <>
+      <h1>Build your Focus</h1>
+      <p>Every spell you block in a row builds your Focus. From 2 guards your attacks hit harder, and at 6 guards they break through the opponent's block. Block three combos in a row to reach 6. Taking a hit resets the streak.</p>
+      <p className="tutorial-hint">Combo {Math.floor(state.slot / step.combo) + 1} of {step.incoming.length / step.combo}</p>
+      {incomingRow}
+      <p className="tutorial-hint">Streak: {state.guards}. {rules.focusTiers.map((tier) =>
+        `${tier.guards} guards → ${tier.damage} damage${tier.breaksShield ? ", breaks blocks" : ""}`).join(" · ")}</p>
+      <CounterList incoming={incoming} />
+    </> : step.kind === "shield" ? <>
+      <h1>Break the block</h1>
+      <p>When you attack, the opponent may block with the rune that counters yours, and the spell does no damage. With 6 or more guards in a row your spell shatters that block. Attack with any rune.</p>
+      <p className="tutorial-hint">Streak: {state.guards} guards → {focusAt(state.guards)?.damage ?? rules.playerSpellDamage} damage{focusAt(state.guards)?.breaksShield ? ", breaks blocks" : ""}</p>
+    </> : step.kind === "weakness" ? <>
+      <h1>Hit the weakness</h1>
+      <p>Your opponent is a {label(step.enemy)} wizard. A spell that counters the opponent's element deals double damage, on top of your Focus. Find the rune that counters {label(step.enemy)} and attack with it.</p>
+      <p className="tutorial-hint">Streak: {state.guards} guards → {focusAt(state.guards)?.damage ?? rules.playerSpellDamage} damage, × {rules.weaknessMultiplier} on a weakness hit.</p>
+      <CounterList incoming={incoming} />
+    </> : <>
+      <h1>Counter the incoming {step.incoming.length > 1 ? "spells" : "spell"}</h1>
+      <p>{step.incoming.length > 1
+        ? "Block incoming spells in the order they arrive. Draw the counter for the highlighted spell."
+        : "Each rune is blocked by one other rune. Draw the counter for the incoming spell."}</p>
+      {incomingRow}
+      <CounterList incoming={incoming} />
+    </>}
+    {message}
+    <div className="row actions">
+      {state.misses >= skipAfterMisses && <button onClick={onSkip}>Skip step</button>}
+      <button onClick={onExit}>Exit tutorial</button>
+    </div>
+    <p className="tutorial-hint">{paused ? "Aiming paused. Click the arena to keep drawing."
+      : "Press Esc to pause aiming and use these buttons."}</p>
+  </div>;
 }
 
 function HealthBar({ hp, owner, maximum = rules.startingHP }) {
@@ -56,6 +158,16 @@ function Leaderboard({ rows }) {
 
 export default function Home() {
   const [game, setGame] = useState(null);
+  const [practice, setPractice] = useState(null);
+  const [practicePending, setPracticePending] = useState(false);
+  const [practicePaused, setPracticePaused] = useState(false);
+  const practiceLive = useRef(null);
+  const practiceReading = useRef(false);
+  // Tutorial effects reuse the duel's scene cues: each stage bumps its own turn counter.
+  const [fx, setFx] = useState(null);
+  const [fxBusy, setFxBusy] = useState(false);
+  const fxTurn = useRef(0);
+  const fxTimers = useRef([]);
   const [name, setName] = useState("");
   const [mode, setMode] = useState("title");
   const [clock, setClock] = useState(0);
@@ -84,7 +196,10 @@ export default function Home() {
   const audio = useRef(null);
   const lastRuneVariants = useRef(new Map());
   const view = useRef({ yaw: 0, pitch: 0, sensitivity: 1 });
-  const onUnlock = useRef(() => send("pause"));
+  const onUnlock = useRef(() => {
+    if (practiceLive.current && !live.current) setPracticePaused(true);
+    else send("pause");
+  });
   const saved = useRef(new Set());
   const mounted = useRef(false);
 
@@ -165,7 +280,7 @@ export default function Home() {
     }
     live.current = next;
     setGame(next);
-    if (next && (previous?.id !== next.id || previous.turn !== next.turn || previous.paused !== next.paused)) {
+    if (next && !next.practice && (previous?.id !== next.id || previous.turn !== next.turn || previous.paused !== next.paused)) {
       const { id, turn, phase, slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, paused,
         score, wins, highest } = next;
       queueGameplayRecord({ type: "play", session: id, at: Date.now(), modelVersion, rulesVersion: rules.version,
@@ -228,7 +343,7 @@ export default function Home() {
   }, [game?.id, game?.phase]);
 
   useEffect(() => {
-    if (game?.phase !== "over" || saved.current.has(game.id)) return;
+    if (game?.phase !== "over" || game.practice || saved.current.has(game.id)) return;
     saved.current.add(game.id);
     const row = {
       id: game.id, name: game.name, score: game.score, wins: game.wins,
@@ -242,7 +357,7 @@ export default function Home() {
     catch { setNotice("Local storage is unavailable. This score could not be saved."); }
   }, [game]);
 
-  function begin(run, touch = false) {
+  function begin(run, touch = false, enemy = randomElement()) {
     try {
       audio.current ??= createDuelAudio();
       audio.current?.resume();
@@ -253,7 +368,7 @@ export default function Home() {
     setClock(time);
     setNotice("");
     recenter();
-    publish(openDuel(run, time, randomElement(), enemySequence(levelAt(run.score), run.player)));
+    publish(openDuel(run, time, enemy, enemySequence(levelAt(run.score), run.player)));
     if (!touch) canvas.current?.lock();
   }
   function recenter() {
@@ -343,7 +458,231 @@ export default function Home() {
     window.addEventListener("keydown", startOnKey);
     return () => window.removeEventListener("keydown", startOnKey);
   }, [game, mode, model, name]);
+  function updatePractice(next) {
+    practiceLive.current = next;
+    setPractice(next);
+  }
+
+  useEffect(() => () => clearFx(), []);
+
+  function clearFx() {
+    fxTimers.current.forEach(clearTimeout);
+    fxTimers.current = [];
+  }
+
+  // stages: [{ at: milliseconds, run() }]. Drawing waits until the last stage has run.
+  function runFx(stages) {
+    clearFx();
+    if (!stages.length) return;
+    setFxBusy(true);
+    const end = Math.max(...stages.map(stage => stage.at));
+    for (const { at, run } of stages) fxTimers.current.push(setTimeout(run, at));
+    fxTimers.current.push(setTimeout(() => setFxBusy(false), end));
+  }
+
+  const showFx = (state) => setFx({ ...state, turn: ++fxTurn.current });
+  const sound = (name, delay) => audio.current?.play(name, delay);
+  const castMs = playerCastDuration * 1000;
+  const settleMs = castMs + 650;
+
+  // The opponent casts a whole combo at once, as in the duel's preview phase.
+  function previewFx(sequence, at = 0) {
+    const previewMs = (rules.previewSeconds + (sequence.length - 1) * (enemyCastDuration + .05)) * 1000;
+    return [{ at, run() {
+      enemyRunes.current = sequence.map((element) => {
+        const last = lastRuneVariants.current.get(element);
+        let variant = Math.floor(Math.random() * (runeVariants - Number(last !== undefined)));
+        if (last !== undefined && variant >= last) variant++;
+        lastRuneVariants.current.set(element, variant);
+        return { element, variant };
+      });
+      showFx({ pose: "cast", preview: true });
+      sequence.forEach((element, index) => sound(element, enemyCastDelay(index)));
+    } }, { at: at + previewMs, run: () => showFx({ pose: "idle" }) }];
+  }
+
+  // Effects for one recognized stroke, as the duel would play them.
+  function strokeFx(before, after, attempt, drawing) {
+    const step = currentStep(before);
+    const stages = [];
+    let end = 0;
+    if (attempt.outcome === "accepted") {
+      const { rune } = attempt;
+      stages.push({ at: 0, run() {
+        showFx({ playerAction: "cast", flight: true, spell: rune, drawing });
+        sound(rune);
+      } });
+      const incoming = incomingSpell(before);
+      if (step.kind === "shield") {
+        // As in the duel: the opponent raises the counter as a guard, then the Focused spell shatters it.
+        const block = rules.counterOf[rune];
+        const breaks = Boolean(focusAt(before.guards)?.breaksShield);
+        stages.push({ at: castMs, run() {
+          showFx({ pose: "defend", guard: block });
+          if (!breaks) sound("blocking");
+        } });
+        if (breaks) {
+          stages.push({ at: castMs + 450, run() {
+            showFx({ pose: "hurt", shieldBroken: true, impact: { id: `practice-${fxTurn.current}`, target: "enemy", elements: [rune] } });
+            sound("shatter");
+            sound("damage", .06);
+          } });
+        }
+      } else if (!incoming) {
+        stages.push({ at: castMs, run() {
+          showFx({ pose: "hurt", impact: { id: `practice-${fxTurn.current}`, target: "enemy", elements: [rune] } });
+          sound("damage");
+        } });
+      } else if (rune === expectedRune(before)) {
+        const focused = !focusAt(before.guards) && focusAt(after.guards);
+        stages.push({ at: castMs, run() {
+          showFx({ playerAction: "counter", playerGuard: rune });
+          sound("blocking");
+          if (focused) sound("focus", .08);
+        } });
+      } else {
+        stages.push({ at: castMs, run() {
+          showFx({ playerAction: "damage", impact: { id: `practice-${fxTurn.current}`, target: "player", elements: [incoming] } });
+          sound("damage");
+        } });
+      }
+      const settle = step.kind === "shield" ? castMs + 1500 : settleMs;
+      stages.push({ at: settle, run: () => showFx({ pose: "idle" }) });
+      end = settle;
+    }
+    // The opponent casts its combo when a blocking step starts, and again after the player was hit.
+    // Blocking one spell moves on to the next spell of the same combo without a new cast.
+    const wasHit = attempt.outcome === "accepted" && incomingSpell(before) && attempt.rune !== expectedRune(before);
+    const newCombo = after.step === before.step && after.slot !== before.slot && startsCombo(after);
+    if (incomingSpell(after) && !after.done && (after.step !== before.step || wasHit || newCombo)) {
+      stages.push(...previewFx(remainingSpells(after), end));
+    }
+    return stages;
+  }
+
+  function startPractice(event) {
+    if (model !== "ready" || live.current) return;
+    try {
+      audio.current ??= createDuelAudio();
+      audio.current?.resume();
+    } catch {
+      // Audio availability must not prevent the tutorial from starting.
+    }
+    clearFx();
+    setFx(null);
+    setFxBusy(false);
+    setPracticePaused(false);
+    setNotice("");
+    updatePractice(startTutorial());
+    setMode("practice");
+    recenter();
+    if (event?.nativeEvent?.pointerType !== "touch") canvas.current?.lock();
+  }
+
+  // Stop aiming and face the opponent when the panel needs the mouse (duel intro, end).
+  function settleAim(state) {
+    if (drawsInPanel(state)) return;
+    canvas.current?.unlock();
+    recenter();
+  }
+
+  function resumePractice() {
+    if (!practiceLive.current || live.current || !drawsInPanel(practiceLive.current)) return;
+    setPracticePaused(false);
+    canvas.current?.lock();
+  }
+
+  function startPracticeDuel(event) {
+    const ended = live.current?.practice && ["won", "over"].includes(live.current.phase);
+    if (model !== "ready" || (live.current && !ended)) return;
+    clearFx();
+    setFx(null);
+    setFxBusy(false);
+    setPracticePaused(false);
+    setShareMessage("");
+    setShareStatus("idle");
+    begin({ id: crypto.randomUUID(), turn: 0, player: tutorialPlayer, name: "Apprentice",
+      score: 0, wins: 0, highest: 0, practice: true }, event?.nativeEvent?.pointerType === "touch", tutorialEnemy);
+  }
+
+  function leavePracticeDuel(nextMode = "title") {
+    canvas.current?.unlock();
+    publish(null);
+    updatePractice(null);
+    setMode(nextMode);
+  }
+
+  function skipPractice() {
+    const before = practiceLive.current;
+    const after = skipStep(before);
+    updatePractice(after);
+    settleAim(after);
+    const next = incomingSpell(after);
+    runFx(next ? previewFx(remainingSpells(after)) : []);
+  }
+
+  function exitPractice() {
+    clearFx();
+    setFx(null);
+    setFxBusy(false);
+    setPracticePaused(false);
+    canvas.current?.unlock();
+    canvas.current?.clear();
+    updatePractice(null);
+    practiceReading.current = false;
+    setPracticePending(false);
+    setMode("title");
+  }
+
+  // Tutorial strokes are recognized like duel strokes but never saved or shared.
+  async function practiceRelease(points) {
+    const state = practiceLive.current;
+    if (!state || state.done || practiceReading.current) return;
+    practiceReading.current = true;
+    setPracticePending(true);
+    let attempt;
+    let stroke;
+    try {
+      stroke = rasterize(points);
+      if (!stroke) attempt = { outcome: "too-short" };
+      else {
+        const prediction = await predict.current(stroke.pixels);
+        attempt = { outcome: castOutcome(prediction), rune: prediction.rune };
+      }
+    } catch {
+      attempt = { outcome: "inference-error" };
+    } finally {
+      practiceReading.current = false;
+      setPracticePending(false);
+      canvas.current?.clear();
+    }
+    if (practiceLive.current !== state) return;
+    const next = checkAttempt(state, attempt);
+    updatePractice(next);
+    runFx(strokeFx(state, next, attempt, stroke?.drawing));
+    settleAim(next);
+    if (["accepted", "not-a-rune", "low-confidence"].includes(attempt.outcome)) {
+      setRuneNotice(previous => ({ id: "practice", rune: attempt.outcome === "accepted" ? attempt.rune : null,
+        key: (previous?.key ?? 0) + 1 }));
+    }
+  }
+
+  useEffect(() => {
+    if (!practice || game) return;
+    function keys(event) {
+      if (event.repeat || event.target instanceof HTMLInputElement) return;
+      if (event.code === "KeyR") recenter();
+      if (event.code === "KeyX") canvas.current?.clear();
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [Boolean(practice), game]);
+
   function releaseDrawing(points, inputDetails) {
+    if (practiceLive.current && !live.current) {
+      void practiceRelease(points);
+      return;
+    }
     const task = recognize(points, inputDetails);
     pendingDrawing.current = task;
     void task.finally(() => {
@@ -375,7 +714,7 @@ export default function Home() {
       outcome = "inference-error";
       result = { message: "Recognition failed. Try the stroke again." };
     }
-    queueGameplayRecord({
+    if (!turn.practice) queueGameplayRecord({
       type: "drawing", session: turn.id, at: Date.now(), modelVersion, turn: turn.turn,
       phase: turn.phase, rulesVersion: rules.version, incoming: turn.phase === "defend" ? turn.incoming[turn.slot] : null,
       points, ...inputDetails, outcome,
@@ -396,10 +735,14 @@ export default function Home() {
   }
 
   const active = game && inputPhases.includes(game.phase) && !game.paused && clock < game.deadline;
+  const practicing = Boolean(practice && !game);
+  const practiceAim = practicing && drawsInPanel(practice) && !practicePaused;
+  const practiceFocus = practicing ? focusAt(practice.guards) : null;
+  const practiceView = practicing ? fx : null;
   const canAim = Boolean(game && !game.paused && !["won", "over"].includes(game.phase));
   const defending = game && ["defend", "defenseFlight", "defenseResult"].includes(game.phase);
   const incoming = defending ? game.incoming[game.slot] : null;
-  const enemy = game?.enemy || "lightning";
+  const enemy = game?.enemy || tutorialEnemy;
   const playerSpell = ["enemyDefense", "defenseFlight"].includes(game?.phase) ? game.spell : null;
   const guard = game?.phase === "enemyDefense" && game.counter === rules.counterOf[game.spell] ? game.counter : null;
   const playerGuard = game?.phase === "defenseResult" && game.hits[0] === 0 ? game.spell : null;
@@ -413,6 +756,9 @@ export default function Home() {
   const holdingGuard = game?.phase === "attackResult" && game.hits.length > 0 && game.hits.every(hit => hit === 0);
   const pose = game?.phase === "preview" ? "cast" : guard || holdingGuard ? "defend"
     : game?.phase === "won" ? "defeat" : game?.phase === "attackResult" && game.hits.some(Boolean) ? "hurt" : "idle";
+  const shownPose = game ? pose : practiceView?.pose ?? "idle";
+  const shownAction = game ? playerAction : practiceView?.playerAction ?? null;
+  const shownTurn = game ? game.turn : practiceView?.turn;
 
   return <>
     <Head>
@@ -421,22 +767,30 @@ export default function Home() {
       {elements.map(element => <link key={element} rel="preload" as="image" href={runeStrip(element)} />)}
     </Head>
     <main className={expanded ? "game expanded" : "game"} ref={gameRoot}>
-      <section className={game ? "arena" : "arena title-arena"} data-paused={game?.paused || undefined} aria-label="Wizard duel arena" onClick={(event) => {
+      <section className={game || practicing ? "arena" : "arena title-arena"} data-paused={game?.paused || undefined} aria-label="Wizard duel arena" onClick={(event) => {
       if (!game && mode === "title" && !event.target.closest(".title-menu")) openConsent();
+      if (practicing && practicePaused && !event.target.closest(".tutorial-panel")) resumePractice();
       }}>
-        <DuelScene element={enemy} player={game?.player} pose={pose} view={view}
-          playerAction={playerAction} impact={impact} guard={guard} playerGuard={playerGuard}
-          focus={focus} shieldBroken={shieldBroken}
-          turn={game?.turn} paused={Boolean(game?.paused)} portraitHost={portraitHost} />
-        <img className={`enemy ${pose}`} src={sprite(enemy, pose)} alt={game ? `${label(enemy)} wizard` : ""} />
-        <AimCanvas controls={canvas} canAim={canAim} enabled={Boolean(active)} locked={Boolean(game?.pending)}
+        <DuelScene element={enemy} player={game?.player ?? (practicing ? tutorialPlayer : undefined)} pose={shownPose} view={view}
+          playerAction={shownAction} impact={game ? impact : practiceView?.impact ?? null} guard={game ? guard : practiceView?.guard ?? null}
+          playerGuard={game ? playerGuard : practiceView?.playerGuard ?? null}
+          focus={focus || practiceFocus} shieldBroken={game ? shieldBroken : Boolean(practiceView?.shieldBroken)}
+          turn={shownTurn} paused={Boolean(game?.paused)} portraitHost={portraitHost} />
+        <img className={`enemy ${shownPose}`} src={sprite(enemy, shownPose)} alt={game ? `${label(enemy)} wizard` : ""} />
+        <AimCanvas controls={canvas} canAim={canAim || practiceAim} enabled={Boolean(active) || practiceAim}
+          locked={Boolean(game?.pending) || (practicing && (practicePending || fxBusy))}
           view={view} onUnlock={onUnlock} onRelease={releaseDrawing} />
         {active && game.phase === "attack" && <div className="focus-combo cast-prompt" aria-hidden="true">Cast!</div>}
         {focus && <div key={focus.guards} className="focus-combo" style={{ color: focus.color }} role="status">
           <span>Focused!</span>
           <span>{game.guardStreak} guards</span>
         </div>}
-        {game && runeNotice?.id === game.id && <div key={`rune-notice-${runeNotice.key}`}
+        {practiceFocus && <div key={`practice-focus-${practice.guards}`} className="focus-combo practice-focus"
+          style={{ color: practiceFocus.color }} role="status">
+          <span>Focused!</span>
+          <span>{practice.guards} guards</span>
+        </div>}
+        {runeNotice && runeNotice.id === (game ? game.id : "practice") && <div key={`rune-notice-${runeNotice.key}`}
           className={`focus-combo rune-notice ${runeNotice.rune ?? ""}`} role="status">
           {runeNotice.rune ? `${label(runeNotice.rune)}!` : "What?"}
         </div>}
@@ -447,7 +801,7 @@ export default function Home() {
           <Rune element={enemy} />
           <HealthBar hp={game.enemyHP} maximum={game.enemyMaxHP} owner="Enemy" />
         </div>}
-        {game?.phase === "preview" && <div key={game.turn} className="enemy-spells" aria-hidden="true"
+        {(game?.phase === "preview" || practiceView?.preview) && <div key={shownTurn} className="enemy-spells" aria-hidden="true"
           style={{ "--cast-duration": `${enemyCastDuration}s` }}>
           {enemyRunes.current.map(({ element, variant }, index) => <span key={index}
             className={`enemy-spell ${element}`} style={{
@@ -460,14 +814,14 @@ export default function Home() {
             }} />
           </span>)}
         </div>}
-        {playerSpell && <div key={`cast-${game.turn}`} className="cast-flight"
+        {(playerSpell || practiceView?.flight) && <div key={`cast-${shownTurn}`} className="cast-flight"
           style={{ "--cast-duration": `${playerCastDuration}s` }} aria-hidden="true">
-          <img className={playerSpell} src={game.drawing} alt="" />
+          <img className={playerSpell || practiceView.spell} src={game ? game.drawing : practiceView.drawing} alt="" />
         </div>}
         {game?.feedback && !["won", "over"].includes(game.phase) &&
           <p className="cast-feedback" aria-hidden="true">{game.feedback}</p>}
-        {["damage", "elimination"].includes(playerAction) &&
-          <div key={`damage-${game.turn}`} className="player-hit" aria-hidden="true" />}
+        {["damage", "elimination"].includes(shownAction) &&
+          <div key={`damage-${shownTurn}`} className="player-hit" aria-hidden="true" />}
         {!game && (mode === "title" ? <>
           <p className="title-announcement" role="status">
             {model === "ready" ? <><span className="keyboard-start">Press any key to play</span><span className="touch-start">Tap to play</span></> : model === "loading" ? "Loading runes…" : "Runes could not load."}
@@ -475,6 +829,7 @@ export default function Home() {
           <nav className="title-menu" aria-label="Spellcaster">
             {model === "error" && <button className="primary" onClick={prepare}>Retry loading</button>}
             <button onClick={() => setMode("tutorial")}>How to play</button>
+            <button onClick={startPractice} disabled={model !== "ready"}>Tutorial</button>
             <button onClick={() => setMode("rankings")}>Rankings</button>
             {model === "ready" && <button className="primary touch-start" onClick={openConsent}>Play</button>}
             <button onClick={() => window.location.assign("/pvp")}>PvP</button>
@@ -491,12 +846,15 @@ export default function Home() {
           <p>The session uploads when the run ends or you choose End and save.</p>
           <button className="primary" onClick={start} disabled={!canStart || model !== "ready"}>Start duel</button>
           <button onClick={() => setMode("title")}>Back</button>
-        </dialog> : <div className="welcome panel">
+        </dialog> : mode === "practice" && practice ? <TutorialPanel state={practice} pending={practicePending} paused={practicePaused}
+          onExit={exitPractice} onDuel={startPracticeDuel} onSkip={skipPractice} />
+        : <div className="welcome panel">
             {mode === "tutorial" ? <>
               <h1>How to play</h1>
               <p>Move the mouse to look. Hold the primary button and trace a rune with the crosshair, then release. On touch, drag with one finger. The camera stays fixed while you draw a rune. Match incoming spells in order, or draw a rune to attack.</p>
               <p>Release each stroke to cast it. The counter list highlights the current incoming spell. X clears your stroke and R recenters. Press Esc or select your portrait to pause.</p>
               <div className="tutorial-runes">{elements.map((element) => <Rune key={element} element={element} named />)}</div>
+              {model === "ready" && <button className="primary" onClick={startPractice}>Try the tutorial</button>}
             </> : <>
               <Leaderboard rows={rows} />
               <label htmlFor="name">Display name</label>
@@ -514,10 +872,27 @@ export default function Home() {
           <div className="row actions">
             <button className="primary" onClick={resume}>Resume duel</button>
             <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
-            <button onClick={finish}>End and save</button>
+            <button onClick={finish}>{game.practice ? "Leave duel" : "End and save"}</button>
           </div>
         </div>}
-        {game && ["won", "over"].includes(game.phase) && <div className="modal panel">
+        {game?.practice && ["won", "over"].includes(game.phase) && <div className="modal panel">
+          {game.phase === "won" ? <>
+            <h1>Tutorial complete</h1>
+            <p>You won your first duel. You are ready for a real run: levels get harder, opponents cast longer combos, and your score goes on the rankings.</p>
+            <div className="row actions">
+              {model === "ready" && <button className="primary" onClick={() => { leavePracticeDuel(); openConsent(); }}>Play</button>}
+              <button onClick={() => leavePracticeDuel()}>Back to title</button>
+            </div>
+          </> : <>
+            <h1>Duel lost</h1>
+            <p>{game.playerHP === 0 ? "Your health ran out. Block each incoming spell with its counter, then attack." : "You left the duel."} Try the final duel again to finish the tutorial.</p>
+            <div className="row actions">
+              <button className="primary" onClick={startPracticeDuel}>Try again</button>
+              <button onClick={() => leavePracticeDuel()}>Back to title</button>
+            </div>
+          </>}
+        </div>}
+        {game && !game.practice && ["won", "over"].includes(game.phase) && <div className="modal panel">
           <h1>{titles[game.phase]}</h1>
           <p>{game.phase === "won" ? `+${game.points} points · ` : ""}{game.score.toLocaleString()} total points · {game.wins} wins · Level {game.highest}</p>
           {game.phase === "won" ? <div className="row">
@@ -534,13 +909,7 @@ export default function Home() {
           </>}
         </div>}
       {game && <section className="hud" aria-label="Duel HUD">
-        <section className="counter-guide panel" aria-label="Counter spell list">
-          <ul>{elements.map((element) => (
-            <li key={element} className={element === incoming ? "incoming-counter" : undefined}>
-              <Rune element={element} named /><span aria-label="countered by">&rarr;</span><Rune element={rules.counterOf[element]} named />
-            </li>
-          ))}</ul>
-        </section>
+        <CounterList incoming={incoming} />
         <div className="player-vitals">
           <button className="player-portrait" type="button" disabled={["won", "over"].includes(game.phase)}
             title={game.paused ? "Resume duel" : "Pause duel"}

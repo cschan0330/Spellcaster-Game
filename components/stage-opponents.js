@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createDragonBreath } from './dragon-breath.js';
 
 // Original, deliberately low-poly procedural enemies: no external art or model licenses.
 const mat = (hex, extra = {}) => new T.MeshStandardMaterial({ color:hex, roughness:.83, flatShading:true, ...extra });
@@ -61,6 +62,12 @@ function goblin(group) {
   cube(group,C.dark,[0,1.52,.33],[.19,.07,.06]);
   beam(group,C.iron,[.64,.84,.12],[.88,1.78,.06],.065);
   gem(group,0x9af46a,[.88,1.86,.06],.16);
+  for(const s of [-1,1]) {
+    cube(group,C.iron,[s*.37,1.28,.23],[.22,.16,.18]).rotation.z=s*.3;
+    cone(group,C.edge,[s*.12,1.5,.38],.035,.12,5);
+    for(let i=0;i<3;i++)ball(group,C.gold,[s*.30,.89+i*.13,.28],[.025,.025,.02],6);
+  }
+  beam(group,C.dark,[-.3,1.4,.26],[.27,.76,.29],.045);
   return {body};
 }
 function orc(group, warlord=false) {
@@ -80,6 +87,14 @@ function orc(group, warlord=false) {
     if (warlord) cone(group,C.edge,[s*.37,2.91,-.06],.13,.54,5).rotation.z = s*.25;
   }
   cube(group,C.dark,[0,2.11,.41],[.35,.09,.09]);
+  for(const s of [-1,1]) {
+    for(let i=0;i<3;i++) {
+      cube(group,C.iron,[s*.24,1.22+i*.15,.49],[.20,.11,.06]);
+      ball(group,C.gold,[s*.28,1.22+i*.15,.53],[.025,.025,.018],6);
+    }
+    cube(group,C.iron,[s*.47,.59,.27],[.29,.35,.12]);
+    beam(group,C.edge,[s*.47,.45,.34],[s*.47,.73,.34],.025);
+  }
   if (warlord) {
     cube(group,C.gold,[0,1.65,.5],[.17,.41,.07]);
     gem(group,0xfb7b44,[0,1.68,.56],.2);
@@ -146,7 +161,32 @@ function dragon(group) {
   }
   beam(group,scales,[0,1.35,-1.02],[0,.63,-2.25],.24);
   cone(group,edge,[0,.48,-2.37],.19,.5,5).rotation.x=-.6;
-  return {body:spine,head,wings};
+  const obsidian=mat(0x281d30,{metalness:.3,roughness:.48});
+  for(let row=0;row<5;row++) {
+    ball(group,belly,[0,.88+row*.31,.71],[.60-row*.045,.14,.10],10);
+    for(const s of [-1,1]) {
+      const plate=mesh(group,new T.OctahedronGeometry(.23),obsidian,[s*(.75-row*.04),1.05+row*.33,.46],[1,.75,.4]);
+      plate.rotation.z=s*.3;
+    }
+  }
+  for(const s of [-1,1]) {
+    beam(group,obsidian,[s*.16,3.33,1.03],[s*.51,3.27,.94],.085);
+    ball(group,C.dark,[s*.21,2.94,1.59],[.055,.035,.02],7);
+    for(let i=0;i<3;i++) {
+      cone(group,belly,[s*(.79+i*.17),.28,.93],.07,.31,6).rotation.x=Math.PI/2;
+      cone(group,belly,[s*(.16+i*.12),2.69,1.39-i*.08],.045,.17,6).rotation.x=Math.PI;
+    }
+  }
+  for(const [i,wing] of wings.entries()) {
+    const s=i===0?-1:1;
+    beam(wing,edge,[s*1.2,1.4,-.35],[s*2.3,.83,-.35],.045);
+    beam(wing,edge,[0,0,0],[s*1.6,-.1,.05],.035);
+    beam(wing,edge,[0,0,0],[s*2.02,-.84,.11],.035);
+    cone(wing,belly,[s*1.2,1.55,-.35],.08,.33,6).rotation.z=-s*.4;
+  }
+  cube(group,C.dark,[0,2.7,1.43],[.56,.10,.14]);
+  const breath=createDragonBreath();group.add(breath.group);
+  return {body:spine,head,wings,breath};
 }
 
 
@@ -184,6 +224,11 @@ function kobold(group) {
   beam(group,skin,[0,.93,-.19],[.32,.53,-.92],.11);
   beam(group,C.iron,[.66,.86,.12],[.84,2.2,.07],.08);
   cone(group,C.edge,[.84,2.34,.07],.13,.42,5);
+  for(let i=0;i<4;i++) {
+    ball(group,shell,[0,1.73+i*.13,-.16],[.18,.09,.20],7);
+    cube(group,belly,[0,.75+i*.14,.43],[.33,.08,.035]);
+  }
+  for(const s of [-1,1])cube(group,shell,[s*.40,1.35,.07],[.24,.13,.27]);
   return {body};
 }
 function lizardman(group) {
@@ -201,6 +246,13 @@ function lizardman(group) {
   beam(group,skin,[0,1.21,-.28],[.28,.59,-1.32],.19);
   beam(group,C.iron,[.97,.85,.16],[.97,3.14,.16],.064);
   cone(group,C.edge,[.97,3.18,.16],.2,.58,4);
+  for(let i=0;i<5;i++) {
+    cube(group,gold,[0,1.13+i*.19,.43],[.48-i*.035,.11,.055]);
+    cone(group,scales,[0,2.53+i*.045,.12-i*.15],.11,.32,5);
+  }
+  for(const s of [-1,1])for(let i=0;i<3;i++) {
+    cone(group,gold,[s*(.38+i*.09),.22,.54],.045,.18,5).rotation.x=Math.PI/2;
+  }
   return {body};
 }
 function shaman(group) {
@@ -228,6 +280,12 @@ function werewolf(group) {
   ball(group,mane,[0,2.29,.43],[.34,.2,.43]);
   for(const side of [-1,1])ball(group,C.eye,[side*.25,2.5,.4],[.09,.055,.036]);
   for(const side of [-1,1])cone(group,claw,[side*.19,2.15,.76],.05,.16,4).rotation.x=Math.PI;
+  for(const s of [-1,1])for(let i=0;i<5;i++) {
+    const tuft=cone(group,i%2?fur:mane,[s*(.38+i*.055),2.25-i*.10,.12],.14,.38,5);
+    tuft.rotation.z=s*(1.8+i*.12);
+  }
+  ball(group,C.dark,[0,2.32,.82],[.15,.095,.07],7);
+  for(const s of [-1,1])beam(group,mane,[s*.12,2.58,.38],[s*.38,2.55,.31],.065);
   return {body};
 }
 function demon(group) {
@@ -249,6 +307,13 @@ function demon(group) {
     mesh(wing,geo,mat(0x782c48,{side:T.DoubleSide,transparent:true,opacity:.81}));group.add(wing);
   }
   gem(group,0xf86a65,[0,1.71,.46],.23);
+  for(const s of [-1,1]) {
+    for(let i=0;i<3;i++) {
+      beam(group,flame,[s*.14,1.42+i*.18,.45],[s*.46,1.48+i*.18,.36],.025);
+      cone(group,chest,[s*(.57+i*.14),2.12-i*.05,0],.11,.38-i*.055,5).rotation.z=-s*.45;
+    }
+    beam(group,chest,[s*.12,2.65,.39],[s*.4,2.62,.31],.07);
+  }
   return {body};
 }
 
@@ -302,6 +367,7 @@ export function createStageOpponent(kind='goblin', element='fire') {
       model.body.rotation.z=(pose==='cast'?Math.sin(time*7)*.08:0)*motion;
       if(kind==='slime')model.body.scale.y=.82*(1+.07*Math.sin(time*3.1)*motion);
       if(model.wings) for(const [i,w] of model.wings.entries()) w.rotation.z=motion*Math.sin(time*2.7+i*.8)*.14;
+      if(model.breath) model.breath.update(time,pose==='breath',reduced);
       ring.material.opacity=.16+Math.sin(time*2)*.08 + (pose==='cast'?.18:0);
       if (binding) {
         binding.group.visible=showBinding;

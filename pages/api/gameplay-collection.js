@@ -1,11 +1,12 @@
 import { put } from "@vercel/blob";
-import { elements } from "../../lib/spellcaster-game.js";
+import { elements, modelClasses } from "../../lib/spellcaster-game.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
 
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const input = { shape: [1, 1, 28, 28], dtype: "float32", range: [0, 1], classOrder: elements };
+const input = { shape: [1, 1, 28, 28], dtype: "float32", range: [0, 1], classOrder: modelClasses };
 const isRune = value => elements.includes(value);
+const isModelClass = value => modelClasses.includes(value);
 const finite = value => typeof value === "number" && Number.isFinite(value);
 
 function validate(record, session) {
@@ -29,9 +30,9 @@ function validate(record, session) {
       !points.every(point => point && finite(point.x) && finite(point.y)) ||
       (pixels !== null && (!Array.isArray(pixels) || pixels.length !== 784 ||
         !pixels.every(value => finite(value) && value >= 0 && value <= 1))) ||
-      !["accepted", "low-confidence", "too-short", "inference-error"].includes(outcome)) return null;
-  if (prediction !== null && (!prediction || !isRune(prediction.rune) || !finite(prediction.score) ||
-      !Array.isArray(prediction.logits) || prediction.logits.length !== 5 || !prediction.logits.every(finite))) return null;
+      !["accepted", "low-confidence", "not-a-rune", "too-short", "inference-error"].includes(outcome)) return null;
+  if (prediction !== null && (!prediction || !isModelClass(prediction.rune) || !finite(prediction.score) ||
+      !Array.isArray(prediction.logits) || prediction.logits.length !== modelClasses.length || !prediction.logits.every(finite))) return null;
   return { ...base, intended: null, labelSource: null, points: points.map(({ x, y }) => ({ x, y })),
     pixels, prediction: prediction && { rune: prediction.rune, score: prediction.score, logits: prediction.logits },
     outcome, misclassified: null,
@@ -43,7 +44,9 @@ function validate(record, session) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   const enabled = Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
-  if (req.method === "GET") return res.json({ enabled });
+  if (req.method === "GET") {
+    return res.json(!enabled && process.env.NODE_ENV === "development" ? { enabled, localPlay: true } : { enabled });
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).end();

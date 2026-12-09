@@ -9,14 +9,16 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
     const canvas = ref.current;
     const id = stroke.current?.id;
     stroke.current = null;
+    if (!canvas) return;
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
   }
 
   useEffect(() => {
     const canvas = ref.current;
     let hadLock = false;
     function lockChanged() {
+      if (ref.current !== canvas || !canvas.parentElement) return;
       const hasLock = document.pointerLockElement === canvas;
       canvas.parentElement.dataset.mouseLock = String(hasLock);
       cursor.current = null;
@@ -27,6 +29,7 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
       hadLock = hasLock;
     }
     function resize() {
+      if (ref.current !== canvas || !canvas.isConnected) return;
       clear();
       canvas.width = canvas.clientWidth;
       canvas.height = canvas.clientHeight;
@@ -57,10 +60,10 @@ export default function AimCanvas({ controls, canAim, enabled, locked, view, onU
     observer.observe(canvas);
     document.addEventListener("pointerlockchange", lockChanged);
     return () => {
-      document.removeEventListener("pointerlockchange", lockChanged);
-      controls.current.unlock();
-      controls.current = null;
       observer.disconnect();
+      document.removeEventListener("pointerlockchange", lockChanged);
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      controls.current = null;
     };
   }, [controls, onUnlock]);
 

@@ -17,6 +17,8 @@
   color: var(--notice-color, #f8e1ae);
   animation-name: rune-pop;
 }
+/* In the tutorial the panel covers the left side, so the Focused banner sits on the right. */
+.focus-combo.practice-focus { top: 56%; left: auto; right: clamp(.8rem, 5vw, 4rem); text-align: right; }
 .rune-notice.fire { --notice-color: #ff9364; }
 .rune-notice.water { --notice-color: #84d7ff; }
 .rune-notice.earth { --notice-color: #bce46c; }
@@ -270,6 +272,20 @@ input { width: 100%; min-height: 44px; padding: .55rem .7rem; border: 2px solid 
 .tutorial-runes { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .tutorial-runes .rune { flex-direction: column; }
 .tutorial-runes .element-pixel { width: 48px; height: 48px; }
+.tutorial-panel { max-height: calc(100dvh - 2rem); overflow: auto; }
+.tutorial-progress { margin: 0; font-size: .85rem; opacity: .75; }
+.tutorial-hint { font-size: .9rem; opacity: .8; }
+.tutorial-message { min-height: 1.45em; font-weight: bold; }
+.tutorial-glyph {
+  display: block; justify-self: center; width: 112px; aspect-ratio: 1;
+  background-color: #2b1a39; background-repeat: no-repeat; background-size: 1600% 100%;
+  image-rendering: pixelated; border: 3px solid var(--brass);
+  box-shadow: 0 0 10px var(--rune-color);
+}
+.tutorial-incoming { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tutorial-incoming > span { padding: .15rem .35rem; }
+.tutorial-incoming .current { background: #f2c165; box-shadow: inset 2px 0 #824957; }
+.tutorial-incoming .blocked { opacity: .5; text-decoration: line-through; }
 .leaderboard { display: grid; gap: .45rem; }
 .leaderboard ol { padding-left: 1.4rem; max-height: 11rem; overflow: auto; }
 .leaderboard li { padding: .22rem 0; }

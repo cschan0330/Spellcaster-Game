@@ -321,59 +321,21 @@ html:fullscreen .game, .game.expanded { width: 100%; max-width: none; height: 10
 .tutorial-runes { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .tutorial-runes .rune { flex-direction: column; }
 .tutorial-runes .element-pixel { width: 48px; height: 48px; }
-.welcome.tutorial-panel {
-  top: max(1rem, env(safe-area-inset-top));
-  left: 1rem;
-  transform: none;
-  width: min(320px, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
-  overflow: auto;
-  gap: .5rem;
-  padding: .9rem 1rem;
-}
-.welcome.tutorial-panel h1 {
-  font-size: clamp(1.4rem, 4vw, 1.95rem);
-  margin: 0;
-  padding-bottom: .35rem;
-}
-.tutorial-panel p { margin: 0; }
-.tutorial-progress, .tutorial-focus {
-  display: flex; align-items: center; gap: .5rem;
-  font-size: .8rem; font-weight: 650;
-}
-.tutorial-progress progress, .tutorial-focus meter { flex: 1; min-width: 0; height: .65rem; accent-color: #713d55; }
-.tutorial-instruction { font-size: .96rem; }
-.tutorial-hint { font-size: .82rem; }
-.tutorial-message { color: #56243a; font-size: .88rem; font-weight: 700; }
-.tutorial-message:empty { display: none; }
-.tutorial-rune-pair { display: flex; align-items: center; justify-content: center; gap: .65rem; }
-.tutorial-rune-card {
-  display: grid; justify-items: center; gap: .15rem; padding: .3rem .45rem;
-  color: #452837; font-size: .78rem;
-}
-.tutorial-rune-target { background: #f6dfa2; box-shadow: inset 0 0 0 1px #a67646; }
-.tutorial-arrow { color: #6b3c52; font-size: 1.55rem; }
-.tutorial-effect { display: flex; align-items: center; gap: .35rem; font-size: .9rem; font-weight: 700; }
+.tutorial-panel { max-height: calc(100dvh - 2rem); overflow: auto; }
+.tutorial-progress { margin: 0; font-size: .85rem; opacity: .75; }
+.tutorial-hint { font-size: .9rem; opacity: .8; }
+.tutorial-message { min-height: 1.45em; font-weight: bold; }
 .tutorial-glyph {
-  display: block; justify-self: center; width: clamp(48px, 18vw, 76px); aspect-ratio: 1;
+  display: block; justify-self: center; width: 112px; aspect-ratio: 1;
   background-color: #2b1a39; background-repeat: no-repeat; background-size: 1600% 100%;
   image-rendering: pixelated; border: 3px solid var(--brass);
   box-shadow: 0 0 10px var(--rune-color);
 }
-.tutorial-incoming { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0; padding: 0; list-style: none; }
-.tutorial-incoming li { display: flex; align-items: center; gap: .25rem; padding: .15rem .35rem; font-size: .8rem; }
-.tutorial-incoming .element-pixel, .tutorial-effect .element-pixel { width: 18px; height: 18px; }
-.tutorial-incoming [aria-current] { background: #f2c165; box-shadow: inset 2px 0 #824957; }
-.tutorial-incoming .blocked { opacity: .6; }
-.tutorial-panel .actions { gap: .4rem; }
-.tutorial-panel .actions button { padding: .3rem .6rem; }
-@media (orientation: portrait) and (max-width: 600px) {
-  .welcome.tutorial-panel { max-height: 44%; }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  .welcome.tutorial-panel { width: min(42%, 280px); }
-  .tutorial-glyph { width: 48px; }
-}
+.tutorial-incoming { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tutorial-incoming { list-style: none; padding: 0; }
+.tutorial-incoming > span, .tutorial-incoming > li { padding: .15rem .35rem; }
+.tutorial-incoming .current { background: #f2c165; box-shadow: inset 2px 0 #824957; }
+.tutorial-incoming .blocked { opacity: .5; text-decoration: line-through; }
 .leaderboard { display: grid; gap: .45rem; }
 .leaderboard ol { padding-left: 1.4rem; max-height: 11rem; overflow: auto; }
 .leaderboard li { padding: .22rem 0; }

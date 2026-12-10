@@ -1,5 +1,7 @@
 import Head from "next/head";
 import dynamic from "next/dynamic";
+import HealthBar from "../components/HealthBar";
+import FocusNotice from "../components/FocusNotice";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import CounterGuide, { Rune } from "../components/CounterGuide";
@@ -12,7 +14,7 @@ import { loadRecognizer, modelVersion, rasterize } from "../lib/spellcaster-reco
 import { arenaForLevel } from "../lib/spellcaster-environments";
 import { castOutcome, checkAttempt, currentStep, drawsInPanel, expectedRune, incomingSpell, remainingSpells, startsCombo, skipAfterMisses,
   skipStep, startTutorial, tutorialEnemy, tutorialPlayer, tutorialSteps } from "../lib/spellcaster-tutorial";
-import { saveGameplayRecord, shareGameplaySession } from "../lib/spellcaster-collection";
+import { saveGameplayRecord, setStoryGameplayConsent, shareGameplaySession } from "../lib/spellcaster-collection";
 
 const DuelScene = dynamic(() => import("../components/DuelScene"), { ssr: false });
 
@@ -113,16 +115,6 @@ function TutorialPanel({ state, pending, paused, onSkip, onExit, onDuel }) {
   </div>;
 }
 
-function HealthBar({ hp, owner, maximum = rules.startingHP }) {
-  return <span className="health-pixels" data-low={hp / maximum <= .3} role="meter"
-    aria-label={`${owner} health`} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={hp}>
-    {Array.from({ length: 10 }, (_, index) => {
-      const portion = Math.max(0, Math.min(1, hp / maximum * 10 - index));
-      return <span key={index} className="health-cell" style={{ "--fill": `${100 * portion}%` }} aria-hidden="true" />;
-    })}
-  </span>;
-}
-
 function storedRuns() {
   try {
     const rows = JSON.parse(localStorage.getItem(leaderboardKey) || "[]");
@@ -170,6 +162,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
   const [shareMessage, setShareMessage] = useState("");
   const [cloudOptions, setCloudOptions] = useState(null);
   const [gameplayConsent, setGameplayConsent] = useState(false);
+  const [consentTarget, setConsentTarget] = useState("endless");
   const [shareStatus, setShareStatus] = useState("idle");
   const consentDialog = useRef(null);
   const upload = useRef(null);
@@ -346,15 +339,6 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
   }, [game?.id, game?.phase]);
 
   useEffect(() => {
-    if (game?.phase !== "won" || game.practice) return;
-    const timer = setTimeout(() => {
-      const current = live.current;
-      if (current?.id === game.id && current.turn === game.turn && current.phase === "won") begin(current);
-    }, 850);
-    return () => clearTimeout(timer);
-  }, [game?.id, game?.phase, game?.turn]);
-
-  useEffect(() => {
     if (practiceConfig || game?.phase !== "over" || game.practice || saved.current.has(game.id)) return;
     saved.current.add(game.id);
     const row = {
@@ -410,9 +394,9 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
   }
   const canStart = Boolean(cloudOptions?.localPlay || (cloudOptions?.enabled && gameplayConsent));
 
-  function openConsent(event) {
-    if (model !== "ready" || live.current) return;
-    if (practiceConfig) {
+  function openConsent(event, target = "endless") {
+    if ((target === "endless" && model !== "ready") || live.current) return;
+    if (practiceConfig && target === "endless") {
       begin({ id: crypto.randomUUID(), turn: 0, player: practiceConfig.player,
         name: "Practice", score: practiceConfig.score, wins: 0, highest: 0, shareGameplay: false,
         guardStreak: practiceConfig.guardStreak }, event?.nativeEvent?.pointerType === "touch" || !event);
@@ -421,11 +405,18 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
     setShareMessage("");
     setCloudOptions(null);
     setGameplayConsent(false);
+    setConsentTarget(target);
     setMode("consent");
   }
 
   function start(event) {
-    if (model !== "ready" || live.current || mode !== "consent" || !canStart) return;
+    if (live.current || mode !== "consent" || !canStart) return;
+    if (consentTarget === "story") {
+      setStoryGameplayConsent(Boolean(cloudOptions.enabled && gameplayConsent));
+      router.push("/story");
+      return;
+    }
+    if (model !== "ready") return;
     setShareStatus("idle");
     begin({
       id: crypto.randomUUID(), turn: 0, player: randomElement(),
@@ -485,7 +476,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
           ["Enter", " "].includes(event.key)) return;
       event.preventDefault();
       if (practiceConfig) openConsent();
-      else router.push("/story");
+      else openConsent(undefined, "story");
     }
     window.addEventListener("keydown", startOnKey);
     return () => window.removeEventListener("keydown", startOnKey);
@@ -755,7 +746,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
   }
   function finish() {
     const current = live.current;
-    if (!current?.paused || current.phase === "over") return;
+    if (!current || (!current.paused && current.phase !== "won") || current.phase === "over") return;
     canvas.current?.clear();
     publish({ ...current, turn: current.turn + 1, phase: "over", paused: false, pending: false, feedback: "Run ended." });
   }
@@ -800,7 +791,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
       <section className={game || practicing ? "arena" : "arena title-arena"} data-paused={game?.paused || undefined} aria-label="Wizard duel arena" onClick={(event) => {
       if (!game && mode === "title" && !event.target.closest(".title-menu")) {
         if (practiceConfig) openConsent();
-        else router.push("/story");
+        else openConsent(undefined, "story");
       }
       if (practicing && practicePaused && !event.target.closest(".tutorial-panel")) resumePractice();
       }}>
@@ -817,10 +808,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
           locked={Boolean(game?.pending) || (practicing && (practicePending || fxBusy))}
           view={view} onUnlock={onUnlock} onRelease={releaseDrawing} />
         {active && game.phase === "attack" && <div className="focus-combo cast-prompt" aria-hidden="true">Cast!</div>}
-        {focus && <div key={focus.guards} className="focus-combo" style={{ color: focus.color }} role="status">
-          <span>Focused!</span>
-          <span>{game.guardStreak} guards</span>
-        </div>}
+        <FocusNotice focus={focus} guards={game?.guardStreak} />
         {(game?.pending || practicePending) && <div className="focus-combo rune-notice rune-reading" role="status" aria-label="Recognizing rune">…</div>}
         {practiceFocus && <div key={`practice-focus-${practice.guards}`} className="focus-combo practice-focus"
           style={{ color: practiceFocus.color }} role="status">
@@ -883,7 +871,7 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
                 ? <button className="primary" disabled={model === "loading"} onClick={model === "error" ? prepare : openConsent}>
                   {model === "error" ? "Retry loading" : "Start test duel"}
                 </button>
-                : <button className="primary" onClick={() => router.push("/story")}>Play Story Mode</button>}
+                : <button className="primary" onClick={event => openConsent(event, "story")}>Play Story Mode</button>}
               {!practiceConfig && <button disabled={model !== "ready"} onClick={openConsent}>Endless</button>}
               <button onClick={() => router.push("/pvp")}>PvP</button>
             </div>
@@ -900,15 +888,15 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
         </> : mode === "consent" ? <dialog ref={consentDialog} className="consent-dialog panel" aria-labelledby="gameplay-consent-title"
           onCancel={event => { event.preventDefault(); setMode("title"); }}>
           <h1 id="gameplay-consent-title">{cloudOptions?.localPlay ? "Local practice" : "Share gameplay data?"}</h1>
-          {cloudOptions?.localPlay ? <p>Play a solo duel locally. Gameplay data will not be collected.</p> : <>
+          {cloudOptions?.localPlay ? <p>Play locally. Gameplay data will not be collected.</p> : <>
           <p>Your rune drawings, model predictions, timing, and duel events are shared with the project owner for model evaluation and training. Your leaderboard name stays on this device.</p>
           {cloudOptions?.enabled ? <label className="consent-option">
             <input type="checkbox" checked={gameplayConsent} onChange={event => setGameplayConsent(event.target.checked)} />
             <span>I agree to share my gameplay data.</span>
           </label> : <p role="status">{cloudOptions ? "Shared storage is unavailable. The duel cannot start." : "Checking shared storage…"}</p>}
-          <p>The session uploads when the run ends or you choose End and save.</p>
+          <p>{consentTarget === "story" ? "Each duel uploads when it ends or you return to the stage map." : "The session uploads when the run ends or you choose End and save."}</p>
           </>}
-          <button className="primary" onClick={start} disabled={!canStart || model !== "ready"}>Start duel</button>
+          <button className="primary" onClick={start} disabled={!canStart || (consentTarget === "endless" && model !== "ready")}>{consentTarget === "story" ? "Enter Story Mode" : "Start duel"}</button>
           <button onClick={() => setMode("title")}>Back</button>
         </dialog> : mode === "practice" && practice ? <TutorialPanel state={practice} pending={practicePending} paused={practicePaused}
           onExit={exitPractice} onDuel={startPracticeDuel} onSkip={skipPractice} />
@@ -926,26 +914,25 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
             </>}
             <button onClick={() => setMode("title")}>Back</button>
         </div>)}
-        {game?.paused && <div className="modal panel">
-          <h1>Paused</h1>
-          <label className="sensitivity" htmlFor="mouse-sensitivity">
-            <span>Mouse sensitivity</span><output htmlFor="mouse-sensitivity">{sensitivity.toFixed(2)}×</output>
+        {game?.paused && <section className="adv-overlay" aria-label="Paused"><div className="adv-result-card">
+          <span className="adv-detail-kicker">{game.practice ? "PRACTICE PAUSED" : "ENDLESS PAUSED"}</span>
+          <h2>THE MAGIC RESTS</h2>
+          <label className="adv-sensitivity" htmlFor="mouse-sensitivity">
+            <span>Mouse sensitivity · <output htmlFor="mouse-sensitivity">{sensitivity.toFixed(2)}×</output></span>
             <input id="mouse-sensitivity" type="range" min=".25" max="3" step=".05" value={sensitivity}
               onChange={(event) => changeSensitivity(Number(event.target.value))} />
           </label>
-          <div className="row actions">
-            <button className="primary" onClick={resume}>Resume duel</button>
-            <button onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
-            <button onClick={finish}>{game.practice ? "Leave duel" : practiceConfig ? "End test duel" : "End and save"}</button>
-            <MusicToggle />
-          </div>
-        </div>}
+          <button className="adv-quiet-button" onClick={toggleFullscreen}>{fullscreen ? "Exit fullscreen" : expanded ? "Exit expanded view" : "Fullscreen"}</button>
+          <MusicToggle />
+          <button className="adv-start" onClick={resume}>Resume duel</button>
+          <button className="adv-quiet-button" onClick={finish}>{game.practice ? "Leave duel" : practiceConfig ? "End test duel" : "End and save"}</button>
+        </div></section>}
         {game?.practice && ["won", "over"].includes(game.phase) && <div className="modal panel">
           {game.phase === "won" ? <>
             <h1>Tutorial complete</h1>
             <p>You won your practice duel.</p>
             <div className="row actions">
-              <button className="primary" onClick={() => { leavePracticeDuel(); router.push("/story"); }}>Play Story Mode</button>
+              <button className="primary" onClick={event => { leavePracticeDuel(); openConsent(event, "story"); }}>Play Story Mode</button>
               <button onClick={() => leavePracticeDuel()}>Back to title</button>
             </div>
           </> : <>
@@ -957,17 +944,23 @@ export default function Home({ practice: practiceConfig, showDevMode = false }) 
             </div>
           </>}
         </div>}
-        {game?.phase === "over" && !game.practice && <div className="modal panel">
-          <h1>{titles.over}</h1>
-          <p>{game.score.toLocaleString()} total points · {game.wins} wins · Level {game.highest}</p>
+        {game && !game.practice && ["won", "over"].includes(game.phase) && <section className="adv-overlay" aria-label="Endless results"><div className="adv-result-card">
+          <span className="adv-detail-kicker">ENDLESS RESULTS</span>
+          <h2>{titles[game.phase]}</h2>
+          <div className="adv-result-stats"><span>{game.score.toLocaleString()} total points</span><span>{game.wins} wins</span><span>Level {game.highest}</span></div>
+          {game.phase === "won" ? <>
+            <button className="adv-start" onClick={event => begin(game, event.nativeEvent.pointerType === "touch")}>Next duel</button>
+            <button className="adv-quiet-button" onClick={finish}>End and save</button>
+          </> : <>
             {notice && <p role="status">{notice}</p>}
             {shareMessage && <p role="status">{shareMessage}</p>}
             {shareStatus === "saved" && <p role="status">Gameplay shared with the project owner.</p>}
             {shareStatus === "sending" && <p role="status">Uploading gameplay…</p>}
-            {shareStatus === "failed" && <button onClick={() => shareCollection(game.id)}>Retry sharing</button>}
+            {shareStatus === "failed" && <button className="adv-quiet-button" onClick={() => shareCollection(game.id)}>Retry sharing</button>}
             <Leaderboard rows={rows} />
-            <button className="primary" disabled={shareStatus === "sending"} onClick={() => { publish(null); setMode("title"); }}>Return to title</button>
-        </div>}
+            <button className="adv-start" disabled={shareStatus === "sending"} onClick={() => { publish(null); setMode("title"); }}>Return to title</button>
+          </>}
+        </div></section>}
       {game && <section className="hud" aria-label="Duel HUD">
         <CounterGuide incoming={incoming} />
         <div className="player-vitals">

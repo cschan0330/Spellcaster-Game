@@ -3,15 +3,18 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AimCanvas from '../components/AimCanvas';
+import FocusNotice from '../components/FocusNotice';
 import { MusicToggle, useThemeTrack } from '../components/ThemeMusic';
 import StoryMap from '../components/StoryMap';
 import { arenaEnvironments } from '../lib/spellcaster-environments';
 import SpellFlight from '../components/SpellFlight';
-import CounterGuide from '../components/CounterGuide';
+import HealthBar from '../components/HealthBar';
+import CounterGuide, { Rune } from '../components/CounterGuide';
 import IncomingRuneFlights, { chooseRuneVariants, previewCastingSlot, runeStrip } from '../components/IncomingRuneFlights';
 import { createAdventureAudio } from '../lib/adventure-audio';
 import { damageCue, elements, focusAt, inputPhases, rules } from '../lib/spellcaster-game';
-import { loadRecognizer, rasterize } from '../lib/spellcaster-recognizer';
+import { loadRecognizer, modelVersion, rasterize } from '../lib/spellcaster-recognizer';
+import { saveGameplayRecord, shareGameplaySession, takeStoryGameplayConsent } from '../lib/spellcaster-collection';
 import { ACTS, STAGES, STORY_PAGES, STORY_ENDING_KEY, advanceStage, readStageProgress, startStage, writeStageProgress } from '../lib/spellcaster-stages';
 
 const DuelScene=dynamic(()=>import('../components/DuelScene'),{ssr:false});
@@ -32,15 +35,16 @@ export default function StoryMode({ preview }) {
   const [model,setModel]=useState('loading');
   const [game,setGame]=useState(null);
   const [clock,setClock]=useState(0);
-  const [toast,setToast]=useState('');
+  const [toast,setToast]=useState(null);
   const [playerElement,setPlayerElement]=useState('water');
   const [sensitivity,setSensitivity]=useState(1);
-  const [expanded,setExpanded]=useState(false);
   const [detailsOpen,setDetailsOpen]=useState(Boolean(preview && !preview.cutscene));
   const [difficulty,setDifficulty]=useState("easy");
   const [scenePage,setScenePage]=useState(preview?.cutscene ?? null);
   const [soundOn,setSoundOn]=useState(true);
   const live=useRef(null), predictor=useRef(null), drawing=useRef(null);
+  const shareGameplay=useRef(null);
+  const collection=useRef(null);
   const view=useRef({yaw:0,pitch:0,sensitivity:1});
   const audio=useRef(null), done=useRef(new Set()), portrait=useRef(null);
   const root=useRef(null), mounted=useRef(false);
@@ -53,6 +57,7 @@ export default function StoryMode({ preview }) {
 
   useEffect(()=>{
     mounted.current=true;
+    shareGameplay.current ??= !preview && takeStoryGameplayConsent();
     if (!preview) try {setUnlocked(readStageProgress(window.localStorage));
       if (!window.localStorage.getItem('spellcaster-story-prologue-v2')) setScenePage("prologue");
     } catch {setUnlocked(1);}
@@ -64,9 +69,30 @@ export default function StoryMode({ preview }) {
     return()=>{mounted.current=false;audio.current?.close();};
   },[]);
 
+  function recordGameplay(game, details) {
+    const run = collection.current;
+    if (!run || run.id !== game.id) return;
+    run.pending = run.pending.then(() => saveGameplayRecord({
+      session: game.id, at: Date.now(), turn: game.turn, phase: game.phase,
+      modelVersion, rulesVersion: rules.version, ...details,
+    }));
+    run.pending.catch(() => {});
+  }
+
   function update(next){
     const previous=live.current;
     live.current=next;setGame(next);
+    if (next && (next.id !== previous?.id || next.turn !== previous.turn || next.phase !== previous.phase || next.paused !== previous.paused)) {
+      const { slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits, paused } = next;
+      recordGameplay(next, { type: "play", slot, enemy, player, playerHP, enemyHP, incoming, spell, counter, hits: hits ?? [], paused });
+    }
+    if (collection.current && (!next || ["won", "over"].includes(next.phase))) {
+      const run = collection.current;
+      collection.current = null;
+      run.pending.then(() => shareGameplaySession(run.id)).catch(error => {
+        if (mounted.current) setToast({ message: error.message });
+      });
+    }
     const finalBattle = next?.stageId === STAGES.at(-1).id && !["won", "over"].includes(next.phase);
     setThemeTrack(finalBattle ? bossTheme : undefined);
     audio.current?.transition(previous,next);
@@ -85,24 +111,20 @@ export default function StoryMode({ preview }) {
     if(index+1>unlocked||model!=='ready')return;
     setDetailsOpen(false);
     try {audio.current??=createAdventureAudio();audio.current?.setEnabled(soundOn);audio.current?.resume();}catch{}
-    const now=msNow();setClock(now);view.current.yaw=0;view.current.pitch=0;setToast('');
+    const now=msNow();setClock(now);view.current.yaw=0;view.current.pitch=0;setToast(null);
     const next=startStage(STAGES[index],now,playerElement,Math.random,crypto.randomUUID());
+    if (shareGameplay.current) collection.current = { id: next.id, pending: Promise.resolve() };
     update(next);
     if(event?.nativeEvent?.pointerType!=='touch') drawing.current?.lock();
   }
   function exitToMenu(){
     drawing.current?.clear();drawing.current?.unlock();
-    update(null);setToast('');
+    update(null);setToast(null);
   }
   function resume(event){
     if(!live.current?.paused)return;
     audio.current?.resume();send('resume');
     if(event?.nativeEvent?.pointerType!=='touch')drawing.current?.lock();
-  }
-  function endStage(){
-    const old=live.current;
-    if(old){update({...old,turn:old.turn+1,phase:'over',pending:false,paused:false,feedback:'The adventure ends here.'});}
-    drawing.current?.unlock();
   }
   useEffect(()=>{
     if(!game||['won','over'].includes(game.phase))return;
@@ -134,26 +156,36 @@ export default function StoryMode({ preview }) {
   },[game,unlocked,preview]);
   useEffect(()=>{
     if(!toast)return;
-    const timer=setTimeout(()=>setToast(''),1300);
+    const timer=setTimeout(()=>setToast(null),1300);
     return()=>clearTimeout(timer);
   },[toast]);
-  async function onRelease(points){
+  async function onRelease(points, inputDetails){
     const initial=live.current;
     if(!initial||!inputPhases.includes(initial.phase)||initial.paused||initial.pending||msNow()>=initial.deadline)return;
     const begun=advanceStage(initial,{type:'release',id:initial.id,turn:initial.turn,now:msNow()});
     if(begun===initial||!begun.pending)return;
     update(begun);
+    const started = msNow();
     let answer={message:'Try a clearer single-stroke rune.'};
+    let stroke = null, prediction = null, outcome = "too-short";
     try {
-      const stroke=rasterize(points);
+      stroke=rasterize(points);
       if(stroke){
-        const prediction=await predictor.current(stroke.pixels);
-        if(prediction.score>=.60 && elements.includes(prediction.rune))answer={rune:prediction.rune,drawing:stroke.drawing};
+        prediction=await predictor.current(stroke.pixels);
+        outcome = prediction.rune === "none" ? "not-a-rune" : prediction.score >= .60 ? "accepted" : "low-confidence";
+        if(outcome === "accepted" && elements.includes(prediction.rune))answer={rune:prediction.rune,drawing:stroke.drawing};
       }
-    } catch {answer={message:'Rune recognition failed. Retry the stroke.'};}
+    } catch {outcome = "inference-error"; answer={message:'Rune recognition failed. Retry the stroke.'};}
+    recordGameplay(initial, {
+      type: "drawing", points, ...inputDetails, pixels: stroke ? Array.from(stroke.pixels) : null, prediction, outcome,
+      incoming: initial.phase === "defend" ? initial.incoming[initial.slot] : null,
+      recognitionMs: msNow() - started,
+    });
     if(live.current?.id===initial.id && live.current.turn===initial.turn){
       send('prediction',initial,answer);
-      setToast(answer.rune&&answer.rune===live.current?.sealedElement?`${elementName(answer.rune)} is sealed. Draw another element.`:answer.rune?`${elementName(answer.rune)}!`:answer.message);
+      setToast(answer.rune && answer.rune === initial.sealedElement
+        ? { message: `${elementName(answer.rune)} is sealed. Draw another element.`, key: started }
+        : { rune: answer.rune, key: started });
       drawing.current?.clear();
     }
   }
@@ -176,7 +208,6 @@ export default function StoryMode({ preview }) {
   const castingSlot=previewCastingSlot(game,clock);
   const pose=castingSlot >= 0?(game?.dragonBreath?'breath':'cast'):guard?'defend':
     game?.phase==='won'?'defeat':game?.phase==='attackResult'&&game.hits?.some(Boolean)?'hurt':'idle';
-  const remaining=active?Math.max(0,(game.deadline-clock)/1000).toFixed(1):'';
   const cleared=game?.phase==='won';
   const failure=game?.phase==='over';
   const stageIndex=STAGES.findIndex(s=>s.id===stage.id);
@@ -212,7 +243,7 @@ export default function StoryMode({ preview }) {
     <Head><title>Story Mode | Spellcaster</title><meta name="description" content="Follow an exiled wizard through fifteen stages and discover who poisoned the king." />
       {elements.map(element => <link key={element} rel="preload" as="image" href={runeStrip(element)} />)}
     </Head>
-    <main className={`adv-page${expanded?' expanded':''}`} ref={root}>
+    <main className="adv-page" ref={root}>
       <div className={`arena adv-arena adv-${stage.arena}`} data-paused={game?.paused||undefined}>
         <DuelScene element={stage.element} opponentType={stage.kind} player={game?.player??null}
           pose={pose} view={view} castingSlot={castingSlot} environment={stage.environment} showWhiteWizard={Boolean(game && stage.kind === "dragon" && !cleared)}
@@ -223,32 +254,45 @@ export default function StoryMode({ preview }) {
           view={view} onUnlock={onUnlock} onRelease={onRelease} />
         <div className="adv-scene-vignette" aria-hidden="true" />
         {inBattle && <>
+          <FocusNotice focus={focus} guards={game.guardStreak} />
           <header className="adv-battle-head">
             <div className="adv-chapter-label">CHAPTER {stage.chapter} <span>·</span> {stage.tier.toUpperCase()}</div>
             <div className="adv-enemy-name">{stage.name}</div>
             <Vital value={game.enemyHP} max={game.enemyMaxHP} />
             {game.stagePhase>1&&<div className="adv-enraged">{game.stagePhase===3?'FINAL COMMAND · PHASE THREE':'AWAKENED · PHASE TWO'}</div>}
-          </header>
-          <div className="adv-top-actions"><button onClick={()=>send('pause')} aria-label="Pause story mode">Ⅱ Pause</button></div>
-          <section className="adv-turn-notice" aria-live="polite">
-            <span className="adv-turn-overline">{game.phase==='preview'?'ENEMY TURN':active?'YOUR TURN':'ARCANE ENERGY'}</span>
-            <strong>{game.phase==='preview'?'Incoming spell':game.phase==='defend'?'Draw your counter':game.phase==='attack'?'Cast your attack':game.feedback||'Prepare your next rune'}</strong>
-            {remaining&&<em>{remaining}s</em>}
             {stage.kind==='dragon'&&game.sealedElement&&<span className="adv-dragon-seal">{game.dragonBreath?'FIRE BREATH ×5 · ':game.pendingBreaths?'BREATH INCOMING · ':''}{elementName(game.sealedElement).toUpperCase()} SEALED{game.dragonBreath?' · Guard with Water':''}</span>}
-          </section>
+          </header>
+          {active && game.phase === "attack" && <div className="focus-combo cast-prompt" aria-hidden="true">Cast!</div>}
+          {game.pending && <div className="focus-combo rune-notice rune-reading" role="status" aria-label="Recognizing rune">…</div>}
+          {!game.pending && toast && <div key={toast.key} className={`focus-combo rune-notice ${toast.rune ?? ""}`} role="status">
+            {toast.message ?? (toast.rune ? `${elementName(toast.rune)}!` : "What?")}
+          </div>}
+          {canAim && <button className="touch-start mobile-pause" onPointerUp={event => {
+            if (event.pointerType === "touch") send("pause");
+          }} onClick={() => send("pause")}>Pause</button>}
           {game.phase==='preview' && <IncomingRuneFlights key={game.turn} runes={enemyRunes.current} singleCaster />}
           {playerSpell&&<SpellFlight id={game.turn} element={playerSpell} drawing={game.drawing} />}
-          {toast&&<div className="adv-toast" role="status">{toast}</div>}
-          <footer className="adv-battle-footer">
-            <div className="adv-player-stack">
-              {difficulty === "easy" && <CounterGuide incoming={incoming} />}
-              <div className="adv-player-status">
-                <small>YOUR HEALTH</small><strong>{game.playerHP} / {rules.startingHP}</strong>
-                <Vital value={game.playerHP} max={rules.startingHP} />
+          {!game.pending && toast && !toast.rune && !toast.message &&
+            <span key={toast.key} className="wand-fizzle" aria-hidden="true"><i /><i /><i /></span>}
+          {(guard || playerGuard) && <span key={`ward-${game.turn}`}
+            className={`ward-ripple ${playerGuard ? "at-player" : "at-enemy"} ${playerGuard || guard}`} aria-hidden="true" />}
+          {game.feedback && <p className="cast-feedback" role="status">{game.feedback}</p>}
+          {playerAction === "damage" && <div key={game.turn} className="player-hit" aria-hidden="true" />}
+          <section className="hud" aria-label="Duel HUD">
+            {difficulty === "easy" && <CounterGuide incoming={incoming} />}
+            <div className="player-vitals">
+              <button className="player-portrait" type="button" title={game.paused ? "Resume duel" : "Pause duel"}
+                aria-label={`${elementName(game.player)} wizard. ${game.paused ? "Resume duel" : "Pause duel"}`}
+                onClick={game.paused ? resume : () => send("pause")}>
+                <span className="portrait-view" ref={portrait} aria-hidden="true" />
+                <span className="portrait-fallback" aria-hidden="true"><Rune element={game.player} /></span>
+              </button>
+              <div className="player-health">
+                <Rune element={game.player} />
+                <HealthBar hp={game.playerHP} owner="Player" />
               </div>
             </div>
-            <div className="adv-focus">{focus?<><strong>FOCUSED ×{focus.damage}</strong><span>{game.guardStreak} perfect guards</span></>:<><strong>BUILD FOCUS</strong><span>Block consecutive spells</span></>}</div>
-          </footer>
+          </section>
         </>}
         {!game && <section className="adv-selection" aria-label="Stage select">
           <StoryMap selected={detailsOpen ? selected : null} unlocked={unlocked} cleared={totalCleared}

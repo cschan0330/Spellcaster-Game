@@ -49,7 +49,7 @@ The game's `lib/spellcaster-rules.json` is authoritative for starting HP, counte
 | Earth | Wind |
 | Wind | Fire |
 
-- Resolve one spell after each stroke flies. A correct defensive rune blocks the current enemy spell. A wrong rune or timeout deals damage from that enemy element before the next drawing window opens. The enemy can counter each player attack individually.
+- Play each counter's cast animation as soon as the rune is recognized. After all counter slots close, resolve them in order. A correct rune triggers a block and a wrong rune or timeout deals damage from that enemy element. The enemy can counter each player attack individually.
 - Give each rune its own input window of secondsPerRune. A recognized stroke released within the window casts automatically. A missed attack window skips that spell.
 - On player attack, the enemy rolls its level's defense error independently for each rune. On an error it picks uniformly among the four incorrect counters. Show the enemy ward when a correct counter is attempted.
 - Select the highest unlocked level when the next duel starts and keep it fixed for that duel. The [rule configuration](lib/spellcaster-rules.json) defines the ten score thresholds, input windows, sequence patterns, and defense error probabilities.
@@ -108,12 +108,12 @@ Drawing data is processed locally and is not included in saved runs. The initial
 | Start and tutorial | Players can learn or skip rune paths and counters. Model load and warmup finish before timed play. Failures show a retry control. |
 | Drawing | A real single stroke produces a CNN classification in the correct slot. Taps, canceled strokes, and strokes incomplete at the deadline leave the slot empty. A late result from an old turn cannot affect the next one. |
 | Combat | All five counter mappings, mixed correct and incorrect slots, player and enemy damage values, weakness damage, and HP clamping match the current rules. Damage and score apply once even with repeated clicks or restart during transitions. |
-| Timing | Incoming preview flights occur in order and finish before defense opens. A released stroke casts automatically. One counter resolves before the next input window. Deadline behavior, hidden-tab pause, and explicit resume preserve turn boundaries. |
+| Timing | Incoming preview flights occur in order and finish before defense opens. A recognized stroke immediately plays its cast animation and flies to the matching wizard. Block and damage effects play in order after all counter slots have been drawn or timed out. Deadline behavior, hidden-tab pause, and explicit resume preserve turn boundaries. |
 | Progression | Test every inclusive level threshold, the structured grammars, weakness weighting, player healing to 100 HP, enemy health rising from 3 to 20 HP by 4,500 points, and the cap of ten perfect-defense bonuses. |
 | Audio | Each elemental cast has a distinct cue. Damage and successful blocks have separate cues. Repeated renders and pause/resume do not replay cues for the same turn. Gameplay is usable without audio. |
 | Results | Defeat and quit-and-save each persist one run record. Refresh preserves the local leaderboard and its specified tie order. |
 | Browser and model | Verify mouse and touch input, small-screen layout, ONNX/PyTorch output parity, human-drawn recognition by class, and measured capture-to-prediction latency. Record observed rejection and error rates before setting a release threshold. |
-| Ordered counters | Inject a Fire then Water sequence. Water and Lightning in order must block both. A wrong first rune must apply Fire damage before the Water input window opens. |
+| Ordered counters | Inject a Fire then Water sequence. Water and Lightning in order must block both. A wrong first rune applies Fire damage only after the Water counter slot closes. |
 | Focused | Guard two consecutive spells to reach white, then progress through all tiers up to blue at seven. At six or seven, verify a correct enemy ward shatters and the attack deals damage. Taking damage must reset the streak. |
 | Recovery | Try an unclear stroke, a timed-out stroke, a hidden-tab pause, and a model load failure. Confirm retry or resume behavior and verify that no stale or duplicate cast changes HP. |
 | Instructor access | Open the public site and GitHub repository while signed out. Confirm the home page, tutorial, drawing surface, visible cast or retry feedback, and both Markdown documents are reachable. |
@@ -124,7 +124,43 @@ Drawing data is processed locally and is not included in saved runs. The initial
 - [Combat rules](lib/spellcaster-rules.json)
 
 
+## Title and combat presentation
+
+- Solo enemy waves use a line of wizards. Each surviving wizard casts once, from left to right. Counters fly back to their casters, and attacks target surviving wizards in the same left-to-right order.
+- Each wizard starts with the previous single-wizard HP divided by the original formation size, rounded up to a whole HP.
+
+- Winning a solo duel automatically brings in a different wizard. The player can still end and save from the pause menu.
+
+- Village Consort is the looping theme for the title and both duel modes. Playback starts after user interaction, and the music toggle remembers the player's preference separately from combat sound effects.
+
+- The title, menus, duel panels, and PvP lobby use a medieval palette of burgundy, brass, and parchment. Display text remains set in a readable serif.
+
+- The title opens the 15-stage campaign through Play Story Mode. Endless opens the original score-based solo mode, and PvP opens the duel lobby.
+- Story Mode uses one enemy health pool per stage, including the dragon's three phases. Stage arenas progress through Village (1–2), Outskirts (3–5), Country Trail (6–7), Forest (8–10), Snowy Mountains (11–13), and Tower (14–15). The White Wizard uses a dedicated GLB built from the original wizard model design and appears beside the dragon in the last battle. Winning unlocks the player's ending choice.
+- Story Mode starts with a village wizard and uses an illustrated 15-node campaign map. The desktop map fills the viewport without scrolling, with Watch prologue over the map. Selecting a node opens a centered details dialog and a Start duel button. Mobile uses a separate scrollable portrait map and vertically stacked cutscene panels.
+- Story Mode uses the Endless combat HUD, cast and rune prompts, Focused! banner, and wand gem colors. The chapter label, opponent name, opponent health bar, difficulty setting, pause menu, and stage results panel remain specific to Story Mode. The Cast! prompt sits below the chapter header.
+- Endless uses the Story Mode card styling for its pause and results screens, with its own fullscreen control, End and save action, run statistics, and leaderboard.
+- Story and Endless use the same incoming rune flight visuals and sounds. Story keeps its own combat HUD. Fullscreen remains active when navigating from the title to the Story map and into a duel.
+- Before a Story duel, Easy displays the shared Endless counter guide directly above the player's health bar. Hard hides the guide. Both choices use the same stage combat rules.
+- The final Story Mode battle loops Dragon Castle in place of the village theme. The village theme resumes when the fight ends or the player leaves. The existing music preference applies to both tracks.
+- The title also opens an interactive Tutorial for tracing runes, rejecting invalid drawings, blocking combos, building Focused, breaking shields, and exploiting elemental weaknesses. It shows one action per step, rune shapes for incoming spells and counters, and a six-block Focus meter. The final tutorial duel can be retried and does not save a ranking or upload gameplay records.
+- Solo difficulty levels 1 through 6 introduce six low-poly GLB arenas in order: Village, Village Outskirts, Country Trail, Forest, Snowy Mountains, and the White Wizard’s Tower. Higher levels stay at the tower. The title and PvP use the purple outskirts arena.
+- A silent rune demonstration runs behind the title. Incoming runes pause briefly at center, spells launch from the wand tip, and a failed draw briefly fizzles.
+- A distinct ward ripple and block sound mark successful counters. Elemental impact effects mark hits, and camera recoil is reserved for heavy hits and knockouts.
+
+## Quick Match
+
+- Players can enter matchmaking from the PvP lobby or create and join a private room by code.
+- Solo and PvP show an ellipsis during rune recognition, then show the recognized element or “What?” for an unclear drawing. PvP feedback shows only the local player's recognition result.
+- After a completed PvP duel, both players can select Rematch to start again in the same room with full HP and fresh Focused streaks. The opening attacker alternates.
+- Quick Match pairs two waiting players into the existing 5 HP duel. Players can cancel before pairing. Inactive queue entries expire.
+- The queue uses the existing private Vercel Blob connection in production and process-local state in development.
+
 ## Normal gameplay collection
+
+- Play Story Mode opens the same gameplay-sharing consent dialog as Endless before opening the campaign. When sharing is enabled and accepted, each Story Mode duel saves its drawings, recognition results, and combat events through the gameplay collection endpoint.
+
+- A local development server without Blob configuration allows solo practice without collecting gameplay data.
 
 - Starting a solo run requires the player to check the gameplay-sharing agreement. The title screen opens the agreement from a keyboard press, arena click, or mobile Play button.
 - Completed or explicitly ended runs upload to the private Vercel Blob store under `spellcaster-gameplay/`. Records include player strokes, exact 28 × 28 model inputs, model predictions and timing, and duel events. The display name stays on the player’s device. Free-play drawings have no verified intended rune label.

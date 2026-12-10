@@ -262,7 +262,7 @@ export default function Pvp() {
       const result = raster && await predict.current(raster.pixels);
       setRecognizing(false);
       if (!result || result.rune === "none" || result.score < .60) {
-        setRuneNotice({ rune: null });
+        setNotice("What?");
         return;
       }
       setRuneNotice({ rune: result.rune });

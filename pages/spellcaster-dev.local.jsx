@@ -1,7 +1,7 @@
 import Head from "next/head";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { elements, enemySequence, focusAt, openDuel, rules } from "../lib/spellcaster-game";
 import { arenaEnvironments } from "../lib/spellcaster-environments";
 import { STAGES } from "../lib/spellcaster-stages";
@@ -48,6 +48,13 @@ export default function SpellcasterDev() {
   const [testing, setTesting] = useState(false);
   const [storyStage, setStoryStage] = useState(0);
   const [storyPreview, setStoryPreview] = useState(null);
+  useEffect(() => {
+    const stage = Number(new URLSearchParams(window.location.search).get("stage"));
+    if (Number.isInteger(stage) && stage >= 1 && stage <= STAGES.length) {
+      setStoryStage(stage - 1);
+      setStoryPreview({ stage: stage - 1 });
+    }
+  }, []);
   const [mobile, setMobile] = useState(false);
   const [cue, setCue] = useState({ name: "idle", turn: 0 });
   const view = useRef({ yaw: 0, pitch: 0, sensitivity: 1 });

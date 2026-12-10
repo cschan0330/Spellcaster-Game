@@ -212,3 +212,5 @@
   .adv-prologue-image{height:auto;min-height:0;}
   .adv-prologue-overlay{padding:.4rem;}
 }
+.adv-dragon-seal{display:block;max-width:85vw;white-space:normal;margin-top:8px;padding:6px 12px;border:1px solid #e79b68;border-radius:6px;background:#24101ce6;color:#ffcf94;font-size:12px;letter-spacing:.04em;}
+.adv-dragon .enemy-spell.fire .enemy-spell-glyph{filter:drop-shadow(0 0 10px #ffad35) drop-shadow(0 0 24px #f54816);}

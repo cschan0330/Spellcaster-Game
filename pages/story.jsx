@@ -153,7 +153,7 @@ export default function StoryMode({ preview }) {
     } catch {answer={message:'Rune recognition failed. Retry the stroke.'};}
     if(live.current?.id===initial.id && live.current.turn===initial.turn){
       send('prediction',initial,answer);
-      setToast(answer.rune?`${elementName(answer.rune)}!`:answer.message);
+      setToast(answer.rune&&answer.rune===live.current?.sealedElement?`${elementName(answer.rune)} is sealed. Draw another element.`:answer.rune?`${elementName(answer.rune)}!`:answer.message);
       drawing.current?.clear();
     }
   }
@@ -174,7 +174,7 @@ export default function StoryMode({ preview }) {
     game?.phase==='defenseResult'&&game.hits?.some(Boolean)?'damage':
     playerSpell?'cast':playerGuard?'counter':null;
   const castingSlot=previewCastingSlot(game,clock);
-  const pose=castingSlot >= 0?'cast':guard?'defend':
+  const pose=castingSlot >= 0?(game?.dragonBreath?'breath':'cast'):guard?'defend':
     game?.phase==='won'?'defeat':game?.phase==='attackResult'&&game.hits?.some(Boolean)?'hurt':'idle';
   const remaining=active?Math.max(0,(game.deadline-clock)/1000).toFixed(1):'';
   const cleared=game?.phase==='won';
@@ -234,6 +234,7 @@ export default function StoryMode({ preview }) {
             <span className="adv-turn-overline">{game.phase==='preview'?'ENEMY TURN':active?'YOUR TURN':'ARCANE ENERGY'}</span>
             <strong>{game.phase==='preview'?'Incoming spell':game.phase==='defend'?'Draw your counter':game.phase==='attack'?'Cast your attack':game.feedback||'Prepare your next rune'}</strong>
             {remaining&&<em>{remaining}s</em>}
+            {stage.kind==='dragon'&&game.sealedElement&&<span className="adv-dragon-seal">{game.dragonBreath?'FIRE BREATH ×5 · ':game.pendingBreaths?'BREATH INCOMING · ':''}{elementName(game.sealedElement).toUpperCase()} SEALED{game.dragonBreath?' · Guard with Water':''}</span>}
           </section>
           {game.phase==='preview' && <IncomingRuneFlights key={game.turn} runes={enemyRunes.current} singleCaster />}
           {playerSpell&&<SpellFlight id={game.turn} element={playerSpell} drawing={game.drawing} />}

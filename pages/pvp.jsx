@@ -34,6 +34,7 @@ export default function Pvp() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [recognizing, setRecognizing] = useState(false);
   const [runeNotice, setRuneNotice] = useState(null);
   const [notice, setNotice] = useState("");
@@ -42,7 +43,13 @@ export default function Pvp() {
   const controls = useRef(null);
   const view = useRef({ yaw: 0, pitch: 0, sensitivity: 1 });
   const portrait = useRef(null);
-  const onUnlock = useRef(() => {});
+  const pauseDialog = useRef(null);
+  const relockOnResume = useRef(false);
+  const onUnlock = useRef(() => {
+    if (!current.current || ["waiting", "over"].includes(current.current.phase)) return;
+    relockOnResume.current = true;
+    setMenuOpen(true);
+  });
 
   async function request(action, credentials, extra = {}, signal) {
     const response = await fetch("/api/pvp", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -56,7 +63,10 @@ export default function Pvp() {
     if (current.current && (current.current.code !== data.room.code || current.current.revision > data.room.revision)) return;
     current.current = data.room;
     setRoom(data.room);
-    if (data.room.phase === "over") controls.current?.unlock();
+    if (data.room.phase === "over") {
+      setMenuOpen(false);
+      controls.current?.unlock();
+    }
   }
 
   function reset() {
@@ -66,6 +76,8 @@ export default function Pvp() {
     setConnection(null);
     setQueueToken(null);
     setNotice("");
+    relockOnResume.current = false;
+    setMenuOpen(false);
   }
 
   useEffect(() => {
@@ -201,8 +213,42 @@ export default function Pvp() {
   const opponent = 1 - seat;
   const defending = room?.phase === "defend" && room.attacker !== seat;
   const playable = room && !["waiting", "over"].includes(room.phase);
-  const canDraw = ready && playable &&
+  const matchActive = Boolean(playable);
+  const canDraw = ready && playable && !menuOpen &&
     (defending || room.phase === "attack" && room.attacker === seat);
+
+  function openPauseMenu() {
+    relockOnResume.current = Boolean(document.pointerLockElement);
+    controls.current?.clear();
+    setMenuOpen(true);
+    controls.current?.unlock();
+  }
+
+  function resumeControls() {
+    const relock = relockOnResume.current;
+    relockOnResume.current = false;
+    pauseDialog.current?.close();
+    setMenuOpen(false);
+    if (relock) controls.current?.lock();
+  }
+
+  useEffect(() => {
+    if (!matchActive || menuOpen) return;
+    function onKeyDown(event) {
+      if (event.key !== "Escape" || event.repeat || document.pointerLockElement) return;
+      event.preventDefault();
+      openPauseMenu();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [matchActive, menuOpen]);
+
+  useEffect(() => {
+    const dialog = pauseDialog.current;
+    if (!matchActive || !menuOpen || !dialog) return;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [matchActive, menuOpen]);
 
   async function draw(points) {
     if (!canDraw || reading) return;
@@ -256,7 +302,7 @@ export default function Pvp() {
         guard={settled && hit?.target === opponent && !hit.damage ? hit.counter : null}
         playerGuard={settled && hit?.target === seat && !hit.damage ? hit.counter : null}
         turn={room?.turn} portraitHost={portrait} />
-      <AimCanvas controls={controls} canAim={Boolean(playable)} enabled={Boolean(canDraw)} locked={reading}
+      <AimCanvas controls={controls} canAim={matchActive && !menuOpen} enabled={Boolean(canDraw)} locked={reading}
         view={view} onUnlock={onUnlock} onRelease={draw} />
       {!room && queueToken ? <div className="modal panel">
         <h1>Quick Match</h1>
@@ -308,8 +354,19 @@ export default function Pvp() {
         </section>
         <div className="pvp-controls">
           <button onClick={() => controls.current?.lock()}>Lock mouse</button>
-          <button disabled={busy} onClick={leave}>Leave match</button>
+          <button onClick={openPauseMenu}>Pause</button>
         </div>
+        {menuOpen && <dialog ref={pauseDialog} className="consent-dialog panel" aria-labelledby="pvp-pause-title"
+          onCancel={event => { event.preventDefault(); relockOnResume.current = false; setMenuOpen(false); }}>
+          <h1 id="pvp-pause-title">Pause menu</h1>
+          <p>The match continues while this menu is open.</p>
+          {notice && <p role="status">{notice}</p>}
+          <div className="row actions">
+            <button className="primary" onClick={resumeControls}>Resume controls</button>
+            <MusicToggle />
+            <button disabled={busy} onClick={leave}>Leave match</button>
+          </div>
+        </dialog>}
         {notice && <p className="cast-feedback" role="status">{notice}</p>}
       </>}
     </section>

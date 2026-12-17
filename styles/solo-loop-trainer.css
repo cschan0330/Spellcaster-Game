@@ -1,0 +1,249 @@
+.solo-loop-trainer {
+  font: 16px Arial, sans-serif;
+  color: #202320;
+  background: #fff;
+  color-scheme: light;
+  text-size-adjust: 100%;
+  --line: #dce2dc;
+  --muted: #505b53;
+  --surface: #f4f7f4;
+  --ink: #254f3c;
+}
+.solo-loop-trainer * { box-sizing: border-box; }
+.solo-loop-trainer { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.solo-loop-trainer .header-inner, .solo-loop-trainer main { width: 100%; padding-inline: clamp(10px, 2vw, 28px); }
+.solo-loop-trainer .header-inner { padding-block: clamp(12px, 4vh, 36px) 12px; }
+.solo-loop-trainer h1, .solo-loop-trainer h2, .solo-loop-trainer h3, .solo-loop-trainer p { margin: 0; }
+.solo-loop-trainer h1 { font-size: clamp(1.4rem, 4vw, 2.25rem); letter-spacing: -.045em; }
+.solo-loop-trainer h2 { font-size: 1.18rem; }
+.solo-loop-trainer h3 { font-size: .95rem; }
+.solo-loop-trainer p, .solo-loop-trainer small { color: var(--muted); }
+.solo-loop-trainer small { font-size: .8rem; }
+.solo-loop-trainer a { color: var(--ink); text-underline-offset: 3px; }
+.solo-loop-trainer main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; }
+.solo-loop-trainer button, .solo-loop-trainer input, .solo-loop-trainer select { font: inherit; }
+.solo-loop-trainer button, .solo-loop-trainer select, .solo-loop-trainer input:not([type=checkbox],[type=file]), .solo-loop-trainer .file-button {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 999px;
+  background: #fff; color: inherit; padding: 7px 12px;
+}
+.solo-loop-trainer button, .solo-loop-trainer select, .solo-loop-trainer .file-button { cursor: pointer; }
+.solo-loop-trainer button:hover:not(:disabled), .solo-loop-trainer .file-button:hover { border-color: var(--ink); }
+.solo-loop-trainer button:disabled, .solo-loop-trainer select:disabled, .solo-loop-trainer input:disabled { opacity: .55; cursor: default; }
+.solo-loop-trainer :focus-visible, .solo-loop-trainer .file-button:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.solo-loop-trainer .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.solo-loop-trainer .primary { color: #fff; background: var(--ink); border-color: var(--ink); min-width: 76px; }
+.solo-loop-trainer .file-button { position: relative; display: inline-flex; align-items: center; }
+.solo-loop-trainer .file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.solo-loop-trainer .status:empty { display: none; }
+.solo-loop-trainer .status p, .solo-loop-trainer .dialog-message { font-size: .82rem; overflow-wrap: anywhere; }
+.solo-loop-trainer [role=alert] { color: #8e3024; }
+.solo-loop-trainer .panel {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  padding: clamp(10px, 2vw, 20px); background: #fff; border: 1px solid var(--line); border-radius: 24px;
+}
+.solo-loop-trainer .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.solo-loop-trainer .track-heading { min-width: 0; }
+.solo-loop-trainer .track-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(1.05rem, 2.2vw, 1.5rem); }
+.solo-loop-trainer .track-heading p { margin-top: 3px; font-size: .82rem; }
+.solo-loop-trainer .timeline-controls { display: flex; flex-shrink: 0; align-items: center; gap: 10px; }
+.solo-loop-trainer .timeline-clock { white-space: nowrap; color: var(--muted); font: .75rem ui-monospace, monospace; }
+.solo-loop-trainer .compact { display: flex; align-items: center; gap: 5px; font-size: .82rem; }
+.solo-loop-trainer .compact input { width: 76px; }
+.solo-loop-trainer .timeline {
+  flex: 1; min-height: 70px; position: relative; overflow: hidden; isolation: isolate;
+  background: var(--surface); border-radius: 16px; touch-action: none; cursor: crosshair;
+}
+.solo-loop-trainer .timeline canvas, .solo-loop-trainer .selection { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.solo-loop-trainer .selection { background: #47835d24; border-inline: 1px solid #729985; pointer-events: auto; cursor: grab; }
+.solo-loop-trainer .practice[data-phase="playing"] .selection { background: #73b88755; border-color: #4c8a60; }
+.solo-loop-trainer .selection:active { cursor: grabbing; }
+.solo-loop-trainer .wave-grid { position: absolute; inset: 0; pointer-events: none; }
+.solo-loop-trainer .wave-grid span { position: absolute; inset-block: 0; border-inline-start: 1px solid #35534122; }
+.solo-loop-trainer .playhead { width: 2px; position: absolute; top: 0; bottom: 0; background: #203b2c; pointer-events: none; }
+.solo-loop-trainer button.marker {
+  position: absolute; width: var(--grip-width); height: 48px; min-height: 48px; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 5px; transform: translateX(-50%);
+  border-radius: 14px; background: var(--ink); color: #fff; touch-action: none; cursor: ew-resize;
+}
+.solo-loop-trainer button.marker[data-marker="A"] { top: 2px; }
+.solo-loop-trainer button.marker[data-marker="B"] { bottom: 2px; }
+.solo-loop-trainer .marker-grip { width: 7px; height: 13px; border-inline: 1px solid #fff; opacity: .65; }
+.solo-loop-trainer .loop-info { display: flex; justify-content: space-between; gap: 4px 10px; }
+.solo-loop-trainer .timing { position: relative; flex: 0 0 16px; min-height: 16px; margin-top: 4px; color: var(--muted); font: .68rem ui-monospace, monospace; }
+.solo-loop-trainer .ruler-tick { position: absolute; top: 0; border-inline-start: 1px solid #729381; height: 3px; }
+.solo-loop-trainer .ruler-tick > span { position: absolute; top: 3px; white-space: nowrap; transform: translateX(-50%); }
+.solo-loop-trainer .ruler-tick > .align-start { transform: none; }
+.solo-loop-trainer .ruler-tick > .align-end { transform: translateX(-100%); }
+.solo-loop-trainer .practice-details { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.solo-loop-trainer .loop-info { align-items: center; flex-wrap: wrap; font-size: .78rem; margin: 0; }
+.solo-loop-trainer .ladder { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.solo-loop-trainer .ladder-progress { display: grid; gap: 3px; font-size: .78rem; color: var(--ink); }
+.solo-loop-trainer .ladder-heading, .solo-loop-trainer .ladder-dots { display: flex; align-items: center; gap: 5px; }
+.solo-loop-trainer .ladder-dot { width: 9px; height: 9px; border: 1px solid #729381; border-radius: 50%; }
+.solo-loop-trainer .ladder-dot.filled { border-color: var(--ink); background: var(--ink); }
+.solo-loop-trainer .ladder-status { font-variant-numeric: tabular-nums; }
+.solo-loop-trainer .ladder .row { flex-wrap: nowrap; }
+.solo-loop-trainer .ladder button:not(:disabled):first-child { background: var(--ink); color: #fff; }
+.solo-loop-trainer .bounds, .solo-loop-trainer .marker-time { display: flex; align-items: center; gap: 6px; }
+.solo-loop-trainer .bounds { flex-wrap: wrap; gap: 7px 11px; font-variant-numeric: tabular-nums; }
+.solo-loop-trainer .marker-time input[type=text] { width: 74px; min-height: 40px; font-variant-numeric: tabular-nums; }
+.solo-loop-trainer .loop-duration { padding: 6px 9px; border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
+.solo-loop-trainer .transport { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; margin-top: 9px; }
+.solo-loop-trainer .phase { font-size: .8rem; color: var(--muted); background: #f0f2f0; border-radius: 999px; padding: 5px 8px; white-space: nowrap; }
+.solo-loop-trainer .practice[data-phase="listening"] .phase { color: #27476d; background: #e8f0fa; }
+.solo-loop-trainer .practice[data-phase="playing"] .phase { color: var(--ink); background: #dcefe0; }
+.solo-loop-trainer .practice[data-phase="rating"] .phase { color: #6b4519; background: #fff0d8; }
+.solo-loop-trainer dialog { width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: 22px; padding: 16px; color: inherit; background: #fff; }
+.solo-loop-trainer dialog::backdrop { background: #14231b60; }
+.solo-loop-trainer .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.solo-loop-trainer .dialog-message { margin-top: 12px; }
+.solo-loop-trainer .field { display: grid; gap: 5px; font-size: .84rem; min-width: 0; }
+.solo-loop-trainer .field input { width: 100%; }
+.solo-loop-trainer input[type=checkbox] { accent-color: var(--ink); }
+.solo-loop-trainer .ramp { display: grid; gap: 7px; }
+.solo-loop-trainer .practice-options { display: grid; gap: 12px; margin-top: 10px; }
+.solo-loop-trainer .save { display: flex; gap: 6px; align-items: end; }
+.solo-loop-trainer .save .field { flex: 1; }
+.solo-loop-trainer .saved { display: flex; align-items: center; gap: 6px 10px; min-width: 0; margin-top: 9px; }
+.solo-loop-trainer .saved h3 { color: var(--muted); font-size: .8rem; font-weight: normal; white-space: nowrap; }
+.solo-loop-trainer .phrase-pills { display: flex; min-width: 0; gap: 6px; overflow-x: auto; padding: 3px; scrollbar-width: thin; }
+.solo-loop-trainer .phrase-pills button { flex: 0 0 auto; max-width: min(210px, 50vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+  .solo-loop-trainer .header-inner { padding-block: 12px 8px; }
+  .solo-loop-trainer main { gap: 6px; }
+  .solo-loop-trainer .loop-info > p { display: none; }
+  .solo-loop-trainer .panel { border-radius: 18px; }
+  .solo-loop-trainer button, .solo-loop-trainer select, .solo-loop-trainer .file-button { font-size: .85rem; }
+  .solo-loop-trainer .transport { column-gap: 7px; }
+  .solo-loop-trainer .transport .compact { gap: 3px; }
+  .solo-loop-trainer .timeline-controls { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+  .solo-loop-trainer .timeline-clock { font-size: .66rem; }
+}
+@media (max-height: 450px) {
+  .solo-loop-trainer .header-inner { padding-block: 6px; }
+  .solo-loop-trainer main { gap: 6px; padding-bottom: 6px; }
+  .solo-loop-trainer .panel { padding-block: 6px; }
+  .solo-loop-trainer .section-head { margin-bottom: 4px; }
+  .solo-loop-trainer .loop-info > p { display: none; }
+  .solo-loop-trainer .transport { margin-top: 5px; }
+}
+@media (max-height: 450px) and (min-width: 680px) {
+  .solo-loop-trainer .practice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); grid-template-rows: auto minmax(52px, 1fr) auto auto auto; }
+  .solo-loop-trainer .section-head, .solo-loop-trainer .timeline, .solo-loop-trainer .timing, .solo-loop-trainer .practice-details { grid-column: 1 / -1; }
+  .solo-loop-trainer .timeline { min-height: 52px; }
+  .solo-loop-trainer .transport { grid-row: 5; grid-column: 1; }
+  .solo-loop-trainer .saved { grid-row: 5; grid-column: 2; max-width: 165px; margin: 5px 0 0 6px; }
+  .solo-loop-trainer .saved h3 { position: absolute; clip-path: inset(50%); }
+}
+
+/* Keep the trainer's controls independent of the site's game styles. */
+.solo-loop-trainer button, .solo-loop-trainer .panel { clip-path: none; box-shadow: none; }
+.solo-loop-trainer .row { justify-content: flex-start; }
+.solo-loop-trainer input[type=checkbox] { width: auto; min-height: 0; }
+.solo-loop-trainer h1, .solo-loop-trainer h2 { font-family: inherit; line-height: normal; }
+.solo-loop-trainer button:hover:not(:disabled), .solo-loop-trainer button:active:not(:disabled) { background: var(--surface); }
+.solo-loop-trainer button.primary:hover:not(:disabled), .solo-loop-trainer button.marker:hover:not(:disabled),
+.solo-loop-trainer .ladder button:first-child:not(:disabled):hover { background: var(--ink); }
+.solo-loop-trainer button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+
+.solo-loop-trainer .header-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding-block: 8px; }
+.solo-loop-trainer .header-inner h1 { font-size: clamp(1.15rem, 2.3vw, 1.8rem); }
+.solo-loop-trainer .video-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.solo-loop-trainer .video-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.solo-loop-trainer .video-stage {
+  flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+}
+.solo-loop-trainer .video-stage[data-video="empty"] { font-size: .88rem; text-align: center; }
+.solo-loop-trainer .video-stage video { display: block; width: 100%; height: 100%; min-height: 0; background: #101513; object-fit: contain; }
+.solo-loop-trainer .video-stage video, .solo-loop-trainer .video-stage iframe { grid-area: 1 / 1; max-height: 100%; }
+.solo-loop-trainer .video-stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.solo-loop-trainer .recording-take { color: #872d27; border-color: #c98983; }
+.solo-loop-trainer .video-error { font-size: .8rem; }
+.solo-loop-trainer .audio-dock { flex: 0 0 auto; padding: 7px 10px; border-radius: 16px; }
+.solo-loop-trainer .audio-dock .timeline { flex: 0 0 52px; height: 52px; min-height: 52px; border-radius: 10px; }
+.solo-loop-trainer .audio-dock .section-head { margin-bottom: 4px; }
+.solo-loop-trainer .audio-dock .track-heading h2 { font-size: 1rem; }
+.solo-loop-trainer .audio-dock .track-heading p { font-size: .73rem; margin-top: 1px; }
+.solo-loop-trainer .audio-dock .loop-info > p { display: none; }
+.solo-loop-trainer .audio-dock .saved { margin-top: 4px; }
+
+@media (min-width: 780px) {
+  .solo-loop-trainer .audio-dock {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 52px auto auto; align-items: center;
+  }
+  .solo-loop-trainer .audio-dock .section-head { grid-row: 1; grid-column: 1; justify-content: flex-start; margin: 0 8px 4px 0; }
+  .solo-loop-trainer .audio-dock .timeline { grid-row: 2; grid-column: 1 / -1; }
+  .solo-loop-trainer .audio-dock .timing { grid-row: 3; grid-column: 1 / -1; }
+  .solo-loop-trainer .audio-dock .transport { grid-row: 1; grid-column: 2; margin: 0 0 4px; }
+  .solo-loop-trainer .audio-dock .practice-details { grid-row: 4; grid-column: 1 / -1; justify-content: flex-start; }
+  .solo-loop-trainer .audio-dock .saved { grid-row: 5; grid-column: 1 / -1; }
+}
+
+@media (max-height: 450px) {
+  .solo-loop-trainer .header-inner { padding-block: 4px; }
+  .solo-loop-trainer .video-screen { flex-direction: row; }
+  .solo-loop-trainer .video-toolbar { align-content: flex-start; width: min(31vw, 190px); }
+  .solo-loop-trainer .video-error { max-width: 120px; }
+  .solo-loop-trainer .video-stage { min-width: 0; }
+  .solo-loop-trainer .audio-dock .section-head { margin-bottom: 2px; }
+  .solo-loop-trainer .audio-dock .transport { margin-block: 3px 0; }
+}
+
+/* Reference and practice controls share the screen without sharing an audio source. */
+.solo-loop-trainer {
+  --ink: #176055;
+  --surface: #edf7f4;
+  --reference-accent: #5639a0;
+  --reference-line: #d9d2ef;
+  --line: #d4e3df;
+  background: #fafafe;
+}
+.solo-loop-trainer .site-header { background: #fff; border-bottom: 1px solid #ebe6f7; }
+.solo-loop-trainer .header-inner h1 { color: #2a2145; }
+.solo-loop-trainer .record-panel .file-button { border-color: var(--reference-line); color: var(--reference-accent); }
+.solo-loop-trainer .video-stage { container-type: size; border-color: var(--reference-line); }
+.solo-loop-trainer .video-stage[data-video="empty"] { background: linear-gradient(125deg, #eee7fc, #e9f7f2 63%, #fff4de); }
+.solo-loop-trainer .video-stage iframe { width: min(100%, max(200px, 177.78cqh)); }
+.solo-loop-trainer .video-empty { display: grid; justify-items: center; gap: 6px; padding: 8px; }
+.solo-loop-trainer .video-empty h2 { color: #36275a; }
+.solo-loop-trainer .video-empty p { color: #4e4163; }
+.solo-loop-trainer .video-play-symbol { display: grid; place-items: center; width: 42px; height: 42px; background: #fff; color: var(--reference-accent); border: 1px solid var(--reference-line); border-radius: 14px; }
+.solo-loop-trainer .audio-dock { background: #f6fbf9; border-color: #bfd9d1; }
+.solo-loop-trainer .audio-caption { color: var(--ink); font-size: .69rem; }
+.solo-loop-trainer .mix-toggle { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 2px; border: 1px solid #bfd9d1; border-radius: 999px; background: #e3f2ed; }
+.solo-loop-trainer .mix-toggle button { min-height: 38px; padding: 4px 9px; border-color: transparent; background: transparent; font-size: .8rem; }
+.solo-loop-trainer .mix-toggle button[aria-pressed="true"] { color: #fff; background: var(--ink); }
+.solo-loop-trainer .mix-toggle button:hover:not(:disabled) { background: #cce7dd; color: #164f45; }
+.solo-loop-trainer .mix-toggle button[aria-pressed="true"]:hover:not(:disabled) { background: #0f4f45; color: #fff; }
+@media (max-width: 520px) {
+
+  .solo-loop-trainer .video-empty { gap: 2px; }
+  .solo-loop-trainer .video-play-symbol { display: none; }
+  .solo-loop-trainer .audio-dock .transport { display: grid; grid-template-columns: max-content max-content 1fr; gap: 4px 6px; }
+  .solo-loop-trainer .audio-dock .transport > .compact { font-size: 0; gap: 0; }
+  .solo-loop-trainer .audio-dock .transport > .compact select { font-size: .8rem; }
+  .solo-loop-trainer .audio-dock .phase { justify-self: start; font-size: .73rem; }
+  .solo-loop-trainer .mix-toggle button { padding-inline: 7px; font-size: .74rem; }
+}
+@media (max-height: 450px) {
+  .solo-loop-trainer .audio-caption { display: none; }
+  .solo-loop-trainer .video-play-symbol { display: none; }
+}
+
+.solo-loop-trainer .guitar-isolation { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; }
+.solo-loop-trainer .guitar-isolation [role="alert"] { max-width: 200px; font-size: .75rem; }
+
+.solo-loop-trainer .music-library { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.solo-loop-trainer .music-search { max-width: 660px; display: grid; gap: 4px; }
+.solo-loop-trainer .music-search .field { color: #44335f; font-weight: 600; }
+.solo-loop-trainer .music-search-row { display: flex; gap: 6px; }
+.solo-loop-trainer .music-search-row input { flex: 1; min-width: 0; border-color: var(--reference-line); }
+.solo-loop-trainer .music-search-row button { color: #fff; background: var(--reference-accent); border-color: var(--reference-accent); }
+.solo-loop-trainer .music-search-row button:hover:not(:disabled) { background: #442b87; }
+.solo-loop-trainer .music-results { flex: 1; min-height: 0; overflow: auto; list-style: none; padding: 0; margin: 0; }
+.solo-loop-trainer .music-results li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 5px; border: 1px solid var(--reference-line); background: #fff; border-radius: 12px; }
+.solo-loop-trainer .music-result-title { min-width: 0; overflow-wrap: anywhere; }
+.solo-loop-trainer .track-credit { display: block; font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.solo-loop-trainer .music-results button { flex: 0 0 auto; }
+.solo-loop-trainer .music-feedback { font-size: .85rem; }

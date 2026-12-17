@@ -2,7 +2,7 @@
 
 Solo Loop Trainer is a browser service for guitarists learning a riff or solo by ear. Load a recording, repeat a short phrase at a slower speed, and switch between the original mix and the isolated guitar. The site also has a listen-and-repeat mode with a speed ladder.
 
-**[Open the live Vercel site](https://solo-loop-trainer-vercel.vercel.app/solo-loop-trainer)** · [Assignment PRD, AI development report, and illustrated demo](docs/solo-loop-trainer-prd.pdf)
+**[Open the live Vercel site](https://solo-loop-trainer-vercel.vercel.app/solo-loop-trainer)** · [Assignment PRD](docs/solo-loop-trainer-prd.pdf) · [AI development report and illustrated demo](docs/solo-loop-trainer-report.pdf)
 
 ## What the site does
 
@@ -67,6 +67,6 @@ In **Options**, name and save a phrase to keep its A/B times, speed, and highest
 
 ## Verification
 
-In the live Chrome demo, a 23.50-second Freesound clip loaded from search. The original and the generated guitar stem played in the 1.00–3.00 s loop at 75% speed. Listen → Play advanced through the silent turn to the take rating. The combined assignment PDF shows all six steps with annotated screenshots.
+In the live Chrome demo, a 23.50-second Freesound clip loaded from search. The original and the generated guitar stem played in the 1.00–3.00 s loop at 75% speed. Listen → Play advanced through the silent turn to the take rating. The AI development report shows all six steps with annotated screenshots.
 
 [Editable PRD source](docs/solo-loop-trainer.prd) · [Demucs ONNX model card](https://huggingface.co/StemSplitio/htdemucs-6s-onnx)

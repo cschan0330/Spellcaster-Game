@@ -1,5 +1,5 @@
 # Solo Loop Trainer
-Product Requirements Document and AI-Assisted Development Report · Assignment 3
+Product Requirements Document · Assignment 3
 
 Choi Sungchan · 20250260
 
@@ -41,7 +41,7 @@ A guitarist searches for a public-domain or Creative Commons guitar recording an
 
 ### Feature-to-test table
 
-Use the public site and follow the illustrated walkthrough in Part II. Start with a short recording for isolation.
+Use the public site and follow the illustrated walkthrough in the AI Development Report. Start with a short recording for isolation.
 
 | Feature and control | Pass condition | Verification |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ The single viewport contains three functional areas. The header navigation expos
 - Serve the demo MP3 from the trainer’s public asset directory. Fetch it into memory and assign an object URL to the audio element. Use the same audio data to render the waveform. Keep playback on the current page even if the asset response includes an attachment header.
 - Use browser audio APIs for local playback and waveform rendering. Use a pitch-preserving playback path and validate supported browsers with the built-in track. Use source seconds as the common clock for markers, waveform, and playback state.
 - Store phrase settings and the highest cleared speed for each phrase in browser storage. Keep user-selected files in the browser and request the original file again when restoring a phrase from an unloaded local recording.
-- Use GitHub for source code and deploy the verified production build to Vercel for Assignment 3. The README will cover the project, core features, local setup, and deployment URL. Part II of this PDF documents AI use, representative prompts, fixes, the public deployment, and the illustrated workflow.
+- Use GitHub for source code and deploy the verified production build to Vercel for Assignment 3. The README will cover the project, core features, local setup, and deployment URL. The separate AI Development Report documents AI use, representative prompts, fixes, the public deployment, and the illustrated workflow.
 
 - The local API searches Wikimedia Commons, Internet Archive, and Freesound concurrently without API keys. Freesound search and record lookup use the anonymous Openverse API. The search can also include Jamendo through a server-side JAMENDO_CLIENT_ID. Merge results into one list and identify their providers. Keep working results visible if one catalog is unavailable. Resolve selected files from provider IDs and revalidate their licenses before loading. The player shows its original license and attribution. Configure SOLO_LOOP_DEMUCS_PYTHON and optionally SOLO_LOOP_MODEL_CACHE for local isolation.
 - **Media source scope.** Download & load retrieves eligible public-domain or Creative Commons recordings from the unified library. Each source supplies the original creator, license, and recording link. For other recordings, Load music opens an original file or an authorized download. An additional source requires a documented download path that permits processing the file for practice.

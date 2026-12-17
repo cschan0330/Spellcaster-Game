@@ -38,9 +38,24 @@ A guitarist searches for a public-domain or Creative Commons guitar recording an
 | Should-have | Guitar isolation | Load music opens a local audio file directly in the player. Set A/B and speed, then select Isolate track in the bottom bar to process the bundled demo, local audio, or local video audio with Demucs htdemucs_6s. Vercel uses browser-based Demucs for loaded audio. Switch to the isolated guitar automatically when processing completes. Offer Original and Guitar only for that source and preserve the loop and speed on switch. |
 | Should-have | Speed ramp | In Continuous loop, offer an optional ramp with a configurable count of completed repeats and a target speed. Apply each increment between cycles. Listen → Play uses the Clean Take Ladder. |
 
+
+### Feature-to-test table
+
+Use the public site and follow the illustrated walkthrough in Part II. Start with a short recording for isolation.
+
+| Feature and control | Pass condition | Verification |
+| --- | --- | --- |
+| Recording / Load music | A local audio file opens in the inline player and produces a waveform. | Live desktop: opened the file picker and loaded a generated 3.00 s WAV. |
+| Search / Download & load | Search shows attributed results and the chosen recording opens inline. | Live desktop: selected the 23.50 s Freesound clip from the results for guitar. |
+| A/B fields, Speed, and Play | Set a phrase, change speed, and hear playback within the same source-time bounds. | Live desktop: the original played at 75% within 1.00–1.60 s. Earlier full-flow check used 1.00–3.00 s. |
+| Mode / Listen → Play | The audible pass advances to a silent turn and then enables take rating. | Live desktop: reached the silent turn and take rating. |
+| Clean Take Ladder | Three consecutive Clean ratings raise speed by five percentage points. | Live desktop: three Clean ratings moved 75% to 80%. |
+| Isolate track / Guitar only | A new guitar stem plays with the same A/B and speed as the original. | Earlier live desktop integration check: the stem played from 1.00–3.00 s at 75%. |
+| Header navigation | Load music opens the picker, Search focuses the query field, and Practice focuses the practice dock. | Live desktop: all three actions passed on the updated deployment. |
+
 ## 6. Page structure
 
-The single viewport contains three functional areas.
+The single viewport contains three functional areas. The header navigation exposes **Load music**, **Search**, and **Practice**. Search focuses the query field, and Practice focuses the audio dock.
 
 1. **Recording header** — Select Load music to open an audio file already on the device.
 2. **Music library** — Search the catalogs, see source and license details, and select Download & load to open a recording in the player.

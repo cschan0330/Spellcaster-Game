@@ -538,10 +538,13 @@ export default function SoloLoopTrainer() {
       document.getElementById('audio-file')?.focus();
     }
   }
+  function focusSearch() {
+    document.getElementById('music-search-input')?.focus();
+  }
   return <div className="solo-loop-trainer">
     <header className="site-header"><div className="header-inner"><h1>Solo Loop Trainer</h1>
       <section id="recording" className="record-panel" aria-label="Recording">
-          <div className="row">
+          <nav className="row trainer-nav" aria-label="Trainer navigation">
           <label className="file-button" onDragOver={event => event.preventDefault()} onDrop={event => {
             event.preventDefault();
             openLocal(event.dataTransfer.files[0]);
@@ -549,7 +552,10 @@ export default function SoloLoopTrainer() {
             Load music<input id="audio-file" type="file" accept="audio/*" onChange={event => {
               openLocal(event.target.files?.[0]);
               event.target.value = '';
-            }} /></label></div>
+            }} /></label>
+          <button type="button" onClick={focusSearch}>Search</button>
+          <button type="button" aria-controls="practice" onClick={() => document.getElementById('practice')?.focus()}>Practice</button>
+          </nav>
       </section>
     </div></header>
     <main>
@@ -563,7 +569,7 @@ export default function SoloLoopTrainer() {
         }
       }} />
       <div className="status" aria-live="polite">{error ? <p role="alert">{error}</p> : note && <p>{note}</p>}</div>
-      <section id="practice" className="panel practice audio-dock" data-phase={visiblePhase} aria-label="Audio practice controls">
+      <section id="practice" tabIndex={-1} className="panel practice audio-dock" data-phase={visiblePhase} aria-label="Audio practice controls">
         <div className="section-head">
           <div className="track-heading">
             <span className="audio-caption">Practice audio</span>

@@ -36,6 +36,8 @@ npm start
 
 ## Practice workflow
 
+Use the header to move through the three parts of the site. **Load music** opens the file picker, **Search** puts the cursor in the search field, and **Practice** focuses the audio dock.
+
 1. **Search.** Type a song title or instrument in **Search music** and select **Search**. Try guitar for the report’s walkthrough.
 2. **Load.** Choose **Download & load** on a result, or select **Load music** for a file you already have. The waveform shows the loaded recording, with A and B initially at the ends.
 3. **Select the phrase.** Drag the A/B handles or type exact times in the fields. Choose **Speed**. For the walkthrough, use A = **1.00 s**, B = **3.00 s**, and **75%** speed.

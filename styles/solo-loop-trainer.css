@@ -202,6 +202,11 @@
 .solo-loop-trainer .site-header { background: #fff; border-bottom: 1px solid #ebe6f7; }
 .solo-loop-trainer .header-inner h1 { color: #2a2145; }
 .solo-loop-trainer .record-panel .file-button { border-color: var(--reference-line); color: var(--reference-accent); }
+.solo-loop-trainer .trainer-nav button {
+  border-color: var(--reference-line);
+  color: var(--reference-accent);
+}
+.solo-loop-trainer .trainer-nav button:hover { border-color: var(--reference-accent); }
 .solo-loop-trainer .video-stage { container-type: size; border-color: var(--reference-line); }
 .solo-loop-trainer .video-stage[data-video="empty"] { background: linear-gradient(125deg, #eee7fc, #e9f7f2 63%, #fff4de); }
 .solo-loop-trainer .video-stage iframe { width: min(100%, max(200px, 177.78cqh)); }

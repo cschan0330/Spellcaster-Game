@@ -1,9 +1,11 @@
 # Solo Loop Trainer
-Product Requirements Document · Assignment 3
+Product Requirements Document and AI-Assisted Development Report · Assignment 3
+
+Choi Sungchan · 20250260
 
 ## 1. Product overview
 
-Solo Loop Trainer is a browser-based practice tool for guitarists learning a solo or other short phrase from a recording. A player can mark the phrase, repeat it at a comfortable speed without changing pitch, then alternate between hearing the phrase and playing it from memory. The Clean Take Ladder uses player ratings to build speed. Load demo opens the bundled live recording of Covered in Rain by John Mayer directly in the player. The Next.js route is available for local testing. Start it with npm run dev from test-landing and open /solo-loop-trainer.
+Solo Loop Trainer is a browser-based practice tool for guitarists learning a solo or other short phrase from a recording. A player can mark the phrase, repeat it at a comfortable speed without changing pitch, then alternate between hearing the phrase and playing it from memory. The Clean Take Ladder uses player ratings to build speed. The hosted and GitHub editions support open-catalog search, local audio import, A/B practice, and browser-based guitar isolation. The original test-landing development edition also includes the bundled Covered in Rain demo and local video tools. For the submitted GitHub edition, follow the README and open /solo-loop-trainer.
 
 ## 2. Target users
 
@@ -11,7 +13,7 @@ The primary users are guitarists learning recorded solos by ear. They need preci
 
 ## 3. Project goals
 
-- Let a first-time user load the built-in track and practice a phrase directly in the browser. Exclude download links, save-file prompts, and WAV delivery from the service.
+- Let a first-time user load a catalog recording or local file and practice a phrase directly in the browser without a save prompt.
 - Support accurate A/B editing and keep the phrase boundaries fixed when the playback speed changes.
 - Let users alternate between listening and playing independently with a visible timing reference.
 - Support recordings selected from the user's device.
@@ -25,14 +27,14 @@ A guitarist searches for a public-domain or Creative Commons guitar recording an
 
 | Priority | Feature | Requirement |
 | --- | --- | --- |
-| Must-have | Recording and built-in audio | Load local audio through a file picker or drag-and-drop and process it in the browser. Load the bundled Covered in Rain live MP3 with the Load demo button and play it inline. The player assembles byte-range responses in memory when the server supports them. The action keeps the user on the page and leaves the local audio picker closed. Show a clear error when audio cannot be opened or decoded. |
+| Must-have | Recording | Load local audio through a file picker or drag-and-drop and process it in the browser. The original local development edition also offers the bundled Covered in Rain demo. The player assembles byte-range responses in memory when the server supports them. The action keeps the user on the page and leaves the local audio picker closed. Show a clear error when audio cannot be opened or decoded. |
 | Must-have | Waveform and A/B editing | Show a playhead, a zoom-aware time ruler, draggable A/B handles with 56 × 48 pixel grip targets, and a shaded loop region. Support click or tap to seek, zoom, editable A/B times, and dragging the shaded region to move both markers together. For a new recording, initialize A at zero and B at the recording duration. Show the live loop duration as B minus A. Keep A and B within the recording and require A < B before looping. On desktop, Space toggles playback and A/B set markers. Ignore these shortcuts while the user is typing. |
 | Must-have | Continuous loop and speed | Repeat the selected region and provide pitch-preserving speed control in five-percentage-point steps. Store A/B in source seconds. Keep playback running between loop boundaries without restarting it on animation frames. |
 | Must-have | Listen → Play | Play an audible pass and a silent pass of equal duration at the current speed. Advance the playhead and wait for the take rating after the silent pass. |
 | Must-have | Clean Take Ladder | Rate a completed take as Clean or Try again. Three consecutive clean takes clear the current speed and raise the next round by five percentage points, up to 150%. Try again resets the streak and repeats at the same speed. Show three dots and fill one per consecutive Clean rating. After a clearance, show all three dots and a two-second message naming the cleared speed and next speed. At 150%, show that the maximum speed has been cleared. |
 | Should-have | Saved phrases | Save the phrase name, associated recording, A/B source times, and practice speed in browser storage. Show the highest cleared speed on each saved phrase shortcut. Restore the loop after reload and resume Listen → Play one step above the cleared speed, capped at 150%. For a local recording, prompt the user to reopen the original file before playback. |
 | Must-have | Downloadable music | Search Wikimedia Commons, Internet Archive, and Freesound together for public-domain or supported Creative Commons audio up to 24 MB. Freesound contributes practice clips using its public MP3 copies indexed by Openverse. Include Jamendo when JAMENDO_CLIENT_ID is configured and the artist allows downloading. Show creator, license, and source links. Download & load fetches the selected recording into the player and sets A/B to the full recording. |
-| Should-have | Practice video | Open a prerecorded local video or record a practice take. Extract audio from the local video on the same computer and link the monitor to the audio controls, including A/B, speed, and the guitar mix. Store takes in browser memory and clear temporary processing files. |
+| Should-have | Practice video in the original local edition | Open a prerecorded local video or record a practice take. Extract audio from the local video on the same computer and link the monitor to the audio controls, including A/B, speed, and the guitar mix. Store takes in browser memory and clear temporary processing files. |
 | Should-have | Guitar isolation | Load music opens a local audio file directly in the player. Set A/B and speed, then select Isolate track in the bottom bar to process the bundled demo, local audio, or local video audio with Demucs htdemucs_6s. Vercel uses browser-based Demucs for loaded audio. Switch to the isolated guitar automatically when processing completes. Offer Original and Guitar only for that source and preserve the loop and speed on switch. |
 | Should-have | Speed ramp | In Continuous loop, offer an optional ramp with a configurable count of completed repeats and a target speed. Apply each increment between cycles. Listen → Play uses the Clean Take Ladder. |
 
@@ -40,9 +42,9 @@ A guitarist searches for a public-domain or Creative Commons guitar recording an
 
 The single viewport contains three functional areas.
 
-1. **Music library** — Search and choose Download & load in the results. The header includes Load music for existing local audio. Local video and camera tools are available in Options.
-2. **Bottom audio bar** — Now-playing title with artist and live recording details for the demo, or the filename for local audio. Show the waveform and source-time ticks at the current zoom level. Keep the playback clock beside Zoom and exact A/B inputs and the loop duration beneath the waveform. In Listen → Play, show the clean streak, best speed, and take rating controls.
-3. **Transport** — Play/pause, speed, practice mode, and phase, directly below the waveform in the same player. Options contains the speed ramp and phrase-saving form. Saved phrase shortcuts appear beneath the transport.
+1. **Recording header** — Select Load music to open an audio file already on the device.
+2. **Music library** — Search the catalogs, see source and license details, and select Download & load to open a recording in the player.
+3. **Practice dock** — Show the loaded track, waveform, source-time ticks, zoom, exact A/B fields, Play, Speed, Mode, and the guitar mix. The Options panel holds the speed ramp and phrase-saving controls. Listen → Play adds the take rating and speed ladder.
 
 ## 7. Technical requirements
 
@@ -50,11 +52,11 @@ The single viewport contains three functional areas.
 - Serve the demo MP3 from the trainer’s public asset directory. Fetch it into memory and assign an object URL to the audio element. Use the same audio data to render the waveform. Keep playback on the current page even if the asset response includes an attachment header.
 - Use browser audio APIs for local playback and waveform rendering. Use a pitch-preserving playback path and validate supported browsers with the built-in track. Use source seconds as the common clock for markers, waveform, and playback state.
 - Store phrase settings and the highest cleared speed for each phrase in browser storage. Keep user-selected files in the browser and request the original file again when restoring a phrase from an unloaded local recording.
-- Use GitHub for source code and deploy the verified production build to Vercel for Assignment 3. The README will cover the project, core features, local setup, and deployment URL. The separate AI development report will record actual tool use, at least three representative prompts, changes and fixes, and the final deployment URL.
+- Use GitHub for source code and deploy the verified production build to Vercel for Assignment 3. The README will cover the project, core features, local setup, and deployment URL. Part II of this PDF documents AI use, representative prompts, fixes, the public deployment, and the illustrated workflow.
 
 - The local API searches Wikimedia Commons, Internet Archive, and Freesound concurrently without API keys. Freesound search and record lookup use the anonymous Openverse API. The search can also include Jamendo through a server-side JAMENDO_CLIENT_ID. Merge results into one list and identify their providers. Keep working results visible if one catalog is unavailable. Resolve selected files from provider IDs and revalidate their licenses before loading. The player shows its original license and attribution. Configure SOLO_LOOP_DEMUCS_PYTHON and optionally SOLO_LOOP_MODEL_CACHE for local isolation.
 - **Media source scope.** Download & load retrieves eligible public-domain or Creative Commons recordings from the unified library. Each source supplies the original creator, license, and recording link. For other recordings, Load music opens an original file or an authorized download. An additional source requires a documented download path that permits processing the file for practice.
-- Run FFmpeg and Demucs through local Next.js API routes. Accept local audio up to 24 MB and local video up to 96 MB. Demucs weights can be cached after installation. Practice media stays on the local machine.
+- The original local development edition runs FFmpeg and Python Demucs through Next.js API routes. Accept local audio up to 24 MB and local video up to 96 MB. Demucs weights can be cached after installation. Practice media stays on the local machine.
 - Use public-domain, CC0, CC BY, or CC BY-SA recordings supported by the trainer. Keep credit and source links visible after loading and label the isolated mix as a Demucs derivative.
 
 ## 8. Design requirements
@@ -113,3 +115,8 @@ Use a light, single-viewport layout with a violet music search and green practic
 | Load | Freesound clip `guitar string ominous.wav` loaded directly into the player and showed 23.50 seconds. Browser downloads were blocked. |
 | A/B and speed | Set A to 1.00 s, B to 3.00 s, and Speed to 75%. Original playback advanced inside that loop. |
 | Isolate track | The browser processed all four segments, selected Guitar only, and played a newly generated 23.50-second stem with the original 1.00–3.00 s bounds and 75% speed. |
+
+## 13. Submission verification
+
+- The submitted GitHub branch installed with npm ci and completed npm run build.
+- Chrome’s emulated 390 × 844 portrait view returned search results and loaded the 23.50-second Freesound recording. Search, Play, and Isolate track were visible with no horizontal overflow at 390 × 844 and 844 × 390. The complete isolation and practice workflow was verified in desktop Chrome.
